@@ -66,7 +66,7 @@ fn both_agents_share_one_policy_and_existing_instructions_survive() {
         .contains(".sleek/workflow.md"));
     assert!(fs::read_to_string(&claude)
         .unwrap()
-        .contains("@.sleek/workflow.md"));
+        .contains("@./.sleek/workflow.md"));
     assert_eq!(
         project.run(&["render", "claude"]).stdout,
         fs::read(&claude).unwrap()
