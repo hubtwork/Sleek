@@ -1,5 +1,7 @@
 # Sleek architecture
 
+[한국어](architecture.ko.md)
+
 Sleek should make the same engineering workflow usable across coding agents
 without making those agents share a runtime. Rust owns reproducible operations.
 Versioned text guides the parts that need judgment. GitHub and the agent host

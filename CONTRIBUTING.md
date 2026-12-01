@@ -1,5 +1,7 @@
 # Contributing to Sleek
 
+[한국어](CONTRIBUTING.ko.md)
+
 Sleek is early. For a bug, file an issue with the command, expected and actual
 behavior, Sleek version, and operating system. Use a small test project if you
 can, and remove credentials and private repository details. Report security
@@ -22,7 +24,7 @@ cargo test --locked --workspace
 When changing the CLI, try it from a disposable project root so existing
 instructions stay untouched. Add a regression test when it protects an
 observable behavior. Keep filesystem and agent-specific behavior outside
-`sleek-core`. Update the README when a CLI command or install path changes.
+`sleek-core`. Update both README versions when a CLI command or install path changes.
 
 ## Submit a change
 
