@@ -178,7 +178,9 @@ impl Adapter for Agent {
             Self::Codex => format!(
                 "# Sleek workflow\n\nBefore editing, read and follow [{policy_path}]({policy_path}).\n"
             ),
-            Self::Claude | Self::Gemini => format!("# Sleek workflow\n\n@./{policy_path}\n"),
+            Self::Claude | Self::Gemini => format!(
+                "# Sleek workflow\n\n@./{policy_path}\n\nIf the native import was not loaded, read `{policy_path}` from the repository root before planning or editing, if permitted. If access requires approval, report the missing policy and wait for approval.\n"
+            ),
         }
     }
 }
@@ -392,7 +394,7 @@ mod tests {
         assert_eq!(Agent::Gemini.entrypoint(), "GEMINI.md");
         assert_eq!(
             Agent::Gemini.render(".sleek/workflow.md"),
-            "# Sleek workflow\n\n@./.sleek/workflow.md\n"
+            "# Sleek workflow\n\n@./.sleek/workflow.md\n\nIf the native import was not loaded, read `.sleek/workflow.md` from the repository root before planning or editing, if permitted. If access requires approval, report the missing policy and wait for approval.\n"
         );
         let home = TestDir::new();
         let policy = home.0.join("with spaces").join("workflow.md");
