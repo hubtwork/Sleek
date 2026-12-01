@@ -1,5 +1,7 @@
 # Sleek kit, profile, and feedback
 
+[Shared runtime and personal harness model](harness-model.md)
+
 [한국어](profile-packs.ko.md) · Design proposal, not implemented
 
 Sleek should improve from verified feedback without letting observations rewrite

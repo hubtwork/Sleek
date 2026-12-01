@@ -1,5 +1,7 @@
 # Sleek 키트, 프로필, 피드백
 
+[공통 실행 기반과 개인 하네스](harness-model.ko.md)
+
 [English](profile-packs.md) · 설계 제안이며 아직 구현되지 않았습니다.
 
 Sleek은 확인된 피드백을 바탕으로 개선하되, 관찰 기록이 지침을 직접 고치지는
