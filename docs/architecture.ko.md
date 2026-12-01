@@ -47,7 +47,7 @@ CLI는 인자 처리와 파일시스템 작업을 맡습니다. 코어와 어댑
 flowchart LR
     subgraph Inputs["버전 관리되는 입력"]
         Policy["저장소 정책 및 검사 설정"]
-        Pack["버전 고정 팩: 프롬프트 템플릿과 스킬"]
+        Pack["번들 키트: 프롬프트 템플릿과 스킬"]
         Task["작업: 의도, 범위, 완료 기준"]
     end
     subgraph Rust["Sleek: 재현 가능한 Rust 실행"]
@@ -180,4 +180,4 @@ flowchart LR
    사람의 판단을 요청하는지 확인합니다. GitHub의 병합 규칙은 두 모델의 응답과 무관하게
    유지합니다.
 
-다음 설계 제안: [공용 팩과 개인 프로필](profile-packs.ko.md).
+다음 설계 제안: [번들 키트, 개인 프로필, 피드백](profile-packs.ko.md).

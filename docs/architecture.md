@@ -47,7 +47,7 @@ projects. Sleek does not yet install skills, execute checks, or launch agents.
 flowchart LR
     subgraph Inputs["Versioned inputs"]
         Policy["Repo policy and check config"]
-        Pack["Pinned pack: prompt templates and skills"]
+        Pack["Bundled kit: prompt templates and skills"]
         Task["Task: intent, scope and acceptance criteria"]
     end
     subgraph Rust["Sleek: deterministic Rust"]
@@ -87,8 +87,8 @@ flowchart LR
 
 - **Committed inputs decide reproducible behavior.** An explicit invocation
   selects the task and adapter; it does not silently weaken repository rules.
-  The repository selects the pack version and may explicitly override pack
-  defaults by ID. User home stores starter content and local preferences for
+  The installed binary selects its bundled kit. The repository may explicitly
+  override defaults by ID, but does not have to pin a kit version. User home stores starter content and local preferences for
   setup; implicit home content does not participate in CI or override
   committed policy. Keep conflicting or unsupported requirements visible.
 - **One canonical pack, many projections.** Start with a schema version,
@@ -186,4 +186,4 @@ flowchart LR
    contract change is handed to a human rather than silently implemented.
    Keep the existing GitHub merge rule independent of how either model responds.
 
-Next design proposal: [Shared packs and personal profiles](profile-packs.md).
+Next design proposal: [Bundled kit, personal profile, and feedback](profile-packs.md).
