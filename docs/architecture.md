@@ -5,17 +5,19 @@ without making those agents share a runtime. Rust owns reproducible operations.
 Versioned text guides the parts that need judgment. GitHub and the agent host
 retain their own enforcement boundaries.
 
-## Today: a portable policy installer
+## Today: a portable policy installer and local attachment
 
 ```mermaid
 flowchart LR
-    CLI["sleek CLI: setup / init / render"]
+    CLI["sleek CLI: setup / sync / doctor / init / render"]
     Core["sleek-core: default policy + Adapter contract"]
-    Adapters["sleek-adapters: Codex and Claude Code"]
+    Adapters["sleek-adapters: Codex, Claude Code, Gemini CLI"]
     Home["~/.sleek/workflow.md: personal starter"]
     Repo[".sleek/workflow.md: repository policy"]
     Codex["AGENTS.md: Codex reads the pointer"]
     Claude["CLAUDE.md: Claude Code imports policy"]
+    Gemini["GEMINI.md: Gemini CLI imports policy"]
+    Attachments["Native global files: managed blocks and recorded paths"]
 
     CLI --> Core
     CLI --> Adapters
@@ -24,8 +26,12 @@ flowchart LR
     Home -->|"init seeds a missing policy"| Repo
     Adapters --> Codex
     Adapters --> Claude
+    Adapters --> Gemini
     Codex --> Repo
     Claude --> Repo
+    Gemini --> Repo
+    CLI -->|"explicit approval, then managed sync"| Attachments
+    Attachments --> Home
 ```
 
 The CLI owns arguments and filesystem operations; the core and adapters do not
@@ -92,7 +98,15 @@ flowchart LR
   hermetic. Sleek need not own model calls, sessions, sandboxing, or a plugin
   marketplace to prove value.
 
-## Target: attach once, launch from anywhere
+## Local attachment: implementation and coverage
+
+`setup --dry-run` previews native paths and `setup --apply` attaches them.
+`sync` refreshes only manifest-owned sections with intact SHA-256 markers.
+The manifest records ownership and the resolved profile path; the section
+marker records its digest. `doctor` verifies files on disk, not native agent
+context or behavior. The first release does not install startup hooks or
+manage profile switches automatically. The remainder of this section describes
+the longer-term coverage model.
 
 Installing the binary is not the same as attaching it to an agent. Sleek should
 offer an explicit user-scope attach for supported local CLI profiles. The

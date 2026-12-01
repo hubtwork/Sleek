@@ -1,4 +1,6 @@
-use sleek_adapters::{Claude, Codex};
+mod attach;
+
+use sleek_adapters::Agent;
 use sleek_core::{Adapter, DEFAULT_POLICY, POLICY_PATH};
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -10,14 +12,17 @@ const HELP: &str = "\
 Sleek: shared repository workflow for coding agents
 
 Usage:
-  sleek setup
-  sleek init <codex|claude|all>
-  sleek render <codex|claude>
+  sleek setup [--dry-run|--apply] [--agent <codex|claude|gemini>] [--profile <absolute-dir>]
+  sleek sync
+  sleek doctor
+  sleek init <codex|claude|gemini|all>
+  sleek render <codex|claude|gemini>
   sleek --help
   sleek --version
 
-Run setup to initialize ~/.sleek, or set SLEEK_HOME to an absolute path.
-Run init from the target project's root. Neither command replaces existing files.
+Bare setup initializes ~/.sleek without attaching profiles; SLEEK_HOME overrides it.
+Use setup --dry-run to preview and --apply to explicitly attach native profiles.
+Run init from the target project's root. It does not replace existing files.
 ";
 
 fn main() -> ExitCode {
@@ -40,30 +45,38 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         [command] if command == "setup" => {
             setup_home()?;
+            attach::sync_if_attached();
+            println!("No new agent profiles were attached. Use sleek setup --dry-run to preview attachment.");
+        }
+        [command, options @ ..] if command == "setup" => {
+            attach::setup(options)?;
+        }
+        [command] if command == "sync" => {
+            attach::sync()?;
+        }
+        [command] if command == "doctor" => {
+            attach::doctor()?;
         }
         [command, agent] if command == "render" => {
-            print!("{}", adapter(agent)?.render(POLICY_PATH));
+            print!("{}", parse_agent(agent)?.render(POLICY_PATH));
         }
         [command, agent] if command == "init" => {
-            let adapters: Vec<&dyn Adapter> = if agent == "all" {
-                vec![&Codex, &Claude]
+            let adapters = if agent == "all" {
+                Agent::ALL.to_vec()
             } else {
-                vec![adapter(agent)?]
+                vec![parse_agent(agent)?]
             };
             let root = env::current_dir().map_err(|err| err.to_string())?;
             init(&root, &adapters)?;
+            attach::sync_if_attached();
         }
         _ => return Err("invalid arguments; run sleek --help".into()),
     }
     Ok(())
 }
 
-fn adapter(name: &str) -> Result<&'static dyn Adapter, String> {
-    match name {
-        "codex" => Ok(&Codex),
-        "claude" => Ok(&Claude),
-        _ => Err(format!("unknown agent '{name}'; run sleek --help")),
-    }
+fn parse_agent(name: &str) -> Result<Agent, String> {
+    name.parse::<Agent>().map_err(|err| err.to_string())
 }
 
 fn sleek_home() -> Result<PathBuf, String> {
@@ -79,13 +92,15 @@ fn sleek_home() -> Result<PathBuf, String> {
             Err("SLEEK_HOME must be an absolute path".into())
         };
     }
+    user_home().map(|path| path.join(".sleek"))
+}
+
+fn user_home() -> Result<PathBuf, String> {
     let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    absolute(key)
+    env::var_os(key)
+        .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .map(|path| path.join(".sleek"))
-        .ok_or_else(|| {
-            format!("cannot determine home; set {key} or SLEEK_HOME to an absolute path")
-        })
+        .ok_or_else(|| format!("cannot determine user home; set {key} to an absolute path"))
 }
 
 fn ensure_directory(path: &Path) -> Result<(), String> {
@@ -112,7 +127,7 @@ fn setup_home() -> Result<PathBuf, String> {
     Ok(policy)
 }
 
-fn init(root: &Path, adapters: &[&dyn Adapter]) -> Result<(), String> {
+fn init(root: &Path, adapters: &[Agent]) -> Result<(), String> {
     ensure_directory(&root.join(".sleek"))?;
     let home_policy = setup_home()?;
     let policy = fs::read_to_string(&home_policy)

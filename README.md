@@ -3,8 +3,8 @@
 One repository workflow, native entry points for different coding agents.
 
 Sleek is a Rust CLI for keeping project instructions in sync across Codex and
-Claude Code. It writes the entry points those agents expect and gives both a
-shared policy. It does not run agents or require a provider SDK, API key, or
+Claude Code, and Gemini CLI. It writes the entry points those agents expect
+and gives them a shared policy. It does not run agents or require a provider SDK, API key, or
 server.
 
 ## Install
@@ -14,19 +14,23 @@ executable and puts it on your PATH; Sleek initializes its home when you first
 run `sleek setup` or `sleek init`. A standalone installation uses
 `~/.sleek/bin` for the executable.
 
-### Homebrew (planned)
+### Homebrew (macOS and Linux)
 
-Once the first release is available in the tap:
+Install the published release using the fully qualified formula:
 
 ```sh
 brew install hubtwork/tap/sleek
-sleek setup
+sleek setup --dry-run
+sleek setup --apply
 ```
 
-### Prebuilt binaries (planned)
+Homebrew only manages its binary. Attaching an agent is a separate, explicit
+action in your user session. Applying a plan never edits agent settings or
+changes their permissions.
 
-Once a [GitHub release](https://github.com/hubtwork/Sleek/releases) is published,
-download the archive for your operating system and architecture. Compare the
+### Prebuilt binaries
+
+From the [GitHub releases](https://github.com/hubtwork/Sleek/releases), download the archive for your operating system and architecture. Compare the
 archive's SHA-256 digest with its entry in the release's `SHA256SUMS` file
 (for example, use `shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on
 Linux, or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell). Extract the
@@ -49,13 +53,36 @@ Add the PATH line to your shell configuration if you want it to persist. On
 Windows, run `cargo install --locked --path crates/sleek-cli --root "$HOME/.sleek"`
 in PowerShell and add `$HOME\.sleek\bin` to your user PATH.
 
+## Attach to local agents
+
+```sh
+sleek setup --dry-run                    # report native paths, without writing
+sleek setup --apply                      # attach all discovered local profiles
+sleek setup --apply --agent claude       # or attach just one
+sleek doctor                             # report on-disk state; no agent login required
+sleek sync                               # refresh previously approved attachments
+```
+
+Use `--agent <id> --profile <absolute-directory>` for a known custom native
+configuration directory. Without an explicit path, Sleek uses the agent's
+normal home and documented environment overrides. Start the agent at least
+once if its profile directory does not exist. Sleek will not guess a custom
+Gemini context filename or create agent profile directories.
+
+The global files point to `~/.sleek/workflow.md`. Existing text outside Sleek's
+managed section stays intact. Run `sleek sync` after `brew upgrade` to check
+for changes immediately; normal `setup` or `init` also checks previously
+authorized attachments, never new profiles. Resolve reported drift before
+refreshing a changed section. Restart agent sessions so the host can reload
+instructions. `doctor` does not claim that an agent loaded or obeyed them.
+
 ## Set up a project
 
 Run these commands from the target project's root:
 
 ```sh
 sleek init all
-# Or choose one agent: sleek init codex / sleek init claude
+# Or choose one agent: sleek init codex / sleek init claude / sleek init gemini
 
 # Preview an entry point without writing any files:
 sleek render claude
@@ -66,8 +93,8 @@ your defaults for future projects, or set `SLEEK_HOME` to an absolute path
 to use a different home. `sleek init` copies the starter into a project only
 when its own policy does not exist. Edit the project's `.sleek/workflow.md`
 to change its rules.
-Codex reads the pointer in `AGENTS.md`; Claude Code imports the policy through
-`CLAUDE.md`. If Sleek finds an existing entry point, it keeps it intact. Use
+Codex reads the pointer in `AGENTS.md`; Claude Code and Gemini CLI import
+the policy through `CLAUDE.md` and `GEMINI.md`. If Sleek finds an existing entry point, it keeps it intact. Use
 `sleek render <agent>` to preview the text and merge the pointer yourself.
 Commit the project policy and the chosen entry points, then start a new agent
 session. The home directory is per-user; it does not replace the repository

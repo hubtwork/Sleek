@@ -38,8 +38,9 @@ from projects you do not have permission to share.
    `Cargo.lock` in the same PR. Merge that PR after CI passes.
 2. In GitHub Actions, manually run **Release** on `main` to verify all target
    archives and checksums without publishing.
-3. Tag the merged commit as `vX.Y.Z`, matching the workspace version, and push
-   the tag. The release workflow rejects tags for commits not on `main`.
+3. From GitHub Actions, run **Release** on `main` with **publish** enabled
+   to create the matching version tag and publish. Alternatively push an
+   existing matching `vX.Y.Z` tag. The workflow rejects tags outside `main`.
 4. Check the GitHub release for the per-platform archives, `SHA256SUMS`, and
    `sleek.rb`. If the tap automation opened a formula PR in
    `hubtwork/homebrew-tap`, review and merge it. If not, use the attached
@@ -48,3 +49,6 @@ from projects you do not have permission to share.
    Actions secret named `TAP_REPO_TOKEN` with access only to
    `hubtwork/homebrew-tap` and read/write Contents and Pull requests permissions.
    Never share the token in a PR or issue.
+5. Run **Homebrew smoke** on `main` with the released version (without the
+   `v`). It installs from the real tap and checks attachment in disposable
+   profiles on macOS and Linux.
