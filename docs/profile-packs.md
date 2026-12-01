@@ -37,6 +37,7 @@ flowchart LR
 | Domain | Owns |
 | --- | --- |
 | **Kit** · bundled; `~/.sleek/kit/` only when files are needed | Shipped policy defaults and required constraints, prompt templates, and skills. The installed Sleek binary selects its bundled version automatically. The kit has version and digest metadata, but no per-version installation directories or local kit history. When needed, materialize only the current kit into the stable path, replacing the Sleek-owned view on update. No separate pack installer or mandatory repo pin in v1. |
+| **Config** · `~/.sleek/config.toml` | User-owned Sleek settings (for example enabled agents or profile defaults). Missing keys use the installed default; upgrade never rewrites existing config. Incompatible schema requires a separately reviewed migration. |
 | **Profile** · `~/.sleek/profile/` | Accepted personal instructions, prompts, and optional-skill preferences, with revision and provenance. Not a team policy or an input to CI. |
 | **Inbox** · `~/.sleek/inbox/` | Local draft observations, evidence references, candidate diffs, and evaluation results. Never loaded as agent instructions or exported by default. |
 | **State** · `~/.sleek/state/` | Machine-bound paths, tool bindings, current settings and operational history. Secrets stay in the host credential store; reattach tools and credentials on the destination. |
@@ -98,8 +99,8 @@ of neither a new rule nor approval.
   origins, and unsupported adapter features. Do not try to infer arbitrary
   semantic conflicts in natural-language text as if they were typed rules.
 - Export a versioned manifest, identity and digest-checked allowlisted text.
-  A shared kit export never implicitly contains personal content; exporting a
-  profile is explicit. Exclude inbox, state, local paths and bindings,
+  Exporting a profile is explicit and does not include user-wide config by
+  default. Exclude inbox, state, local paths and bindings,
   credentials and credential references, and hooks. A digest checks consistency,
   not publisher identity or trustworthiness.
 - Import stages into isolated storage or memory, rejects absolute or traversing
