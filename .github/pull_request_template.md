@@ -8,6 +8,23 @@
 <!-- List commands run and results. Note checks that were not run and why.
 실행한 명령과 결과를 적어 주세요. 실행하지 않은 검사가 있다면 이유도 알려 주세요. -->
 
+## End-to-end evidence / E2E 증적
+
+- [ ] I ran the relevant E2E on this revision (including docs-only PRs). /
+  이 리비전에서 관련 E2E를 실행했습니다(문서만 수정한 PR 포함).
+- [ ] I attached an image of the actual result below. /
+  실제 실행 결과 이미지를 아래에 첨부했습니다.
+
+- **Scenario and command / 시나리오와 실행 명령:**
+- **Revision and result / 리비전과 결과:**
+- **CI run, if applicable / 해당 시 CI 실행 링크:**
+
+<!-- Attach a terminal capture, rendered log excerpt, or UI screenshot here.
+For non-runtime changes: cargo test --locked -p sleek --test cli
+Keep the PR in draft if E2E is missing, failed, or lacks image evidence.
+여기에 실제 터미널 출력, 로그 일부, 또는 UI 화면을 이미지로 첨부하세요.
+E2E를 실행하지 않았거나 실패했거나 증적 이미지가 없으면 Draft 상태를 유지하세요. -->
+
 ## Compatibility or operational impact / 호환성 및 운영 영향
 
 <!-- Mention CLI or policy formats, agent adapters, install paths, or rollout if relevant.
