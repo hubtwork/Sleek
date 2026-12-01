@@ -275,3 +275,177 @@ fn explicit_profile_is_pinned_across_working_directories_and_lazy_refreshes() {
         expect_success(from_any_dir().arg("doctor").output().unwrap()).contains("codex: attached")
     );
 }
+
+fn fixture_git(cwd: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(cwd)
+        .args([
+            "-c",
+            "user.name=Sleek Test",
+            "-c",
+            "user.email=fixture@example.invalid",
+        ])
+        .args(args)
+        .output()
+        .expect("local fixture requires Git");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().into()
+}
+
+fn fixture_repo(parent: &Path) -> PathBuf {
+    let source = parent.join("source");
+    fs::create_dir(&source).unwrap();
+    fixture_git(&source, &["init", "--initial-branch=trunk", "--template="]);
+    fixture_commit(&source, "first");
+    source
+}
+
+fn fixture_commit(path: &Path, contents: &str) -> String {
+    fs::write(path.join("tracked.txt"), contents).unwrap();
+    fixture_git(path, &["add", "tracked.txt"]);
+    fixture_git(path, &["commit", "-m", contents]);
+    fixture_git(path, &["rev-parse", "HEAD"])
+}
+
+fn json_success(output: Output) -> serde_json::Value {
+    let text = expect_success(output);
+    serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}: {text}"))
+}
+
+fn git_url(path: &Path) -> String {
+    let path = path.to_str().unwrap().replace('\\', "/");
+    if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
+    }
+}
+
+#[test]
+fn workspace_skill_opens_latest_local_branch_without_touching_original() {
+    let fixture = Project::new();
+    for (profile, entrypoint) in [
+        (".codex", "AGENTS.md"),
+        (".claude", "CLAUDE.md"),
+        (".gemini", "GEMINI.md"),
+    ] {
+        fixture.native(profile);
+        expect_success(fixture.run(&["setup", "--apply", "--agent", &profile[1..]]));
+        let instructions = text_at(&fixture.0.join("test-home").join(profile).join(entrypoint));
+        assert!(instructions.contains("sleek workspace skill"));
+    }
+    let skill = expect_success(fixture.run(&["workspace", "skill"]));
+    assert!(skill.contains("sleek project list --json"));
+    assert!(skill.contains("sleek workspace open <project-id> <task-id> --json"));
+
+    let source = fixture_repo(&fixture.0);
+    let first = fixture_git(&source, &["rev-parse", "HEAD"]);
+    let add = [
+        "project",
+        "add",
+        "demo",
+        "--description",
+        "Fixture",
+        "--local",
+        source.to_str().unwrap(),
+        "--branch",
+        "trunk",
+        "--json",
+    ];
+    assert_eq!(json_success(fixture.run(&add))["id"], "demo");
+    assert!(!fixture.run(&add).status.success());
+    let list = json_success(fixture.run(&["project", "list", "--json"]));
+    assert_eq!(list["projects"][0]["description"], "Fixture");
+
+    let old = json_success(fixture.run(&["workspace", "open", "demo", "old", "--json"]));
+    let old_path = Path::new(old["path"].as_str().unwrap());
+    assert_eq!(
+        old_path,
+        fixture
+            .0
+            .join("test-home/.sleek/sandbox/worktrees/demo/old")
+    );
+    assert_eq!(fixture_git(old_path, &["rev-parse", "HEAD"]), first);
+    assert_eq!(old["branch"], "sleek/old");
+    assert!(!fixture
+        .run(&["workspace", "open", "demo", "old", "--json"])
+        .status
+        .success());
+    assert!(!fixture
+        .run(&["workspace", "open", "demo", "../outside", "--json"])
+        .status
+        .success());
+
+    let second = fixture_commit(&source, "next");
+    fixture_git(&source, &["checkout", "-b", "other"]);
+    fixture_commit(&source, "different-branch");
+    fs::write(source.join("tracked.txt"), "dirty source").unwrap();
+    let new = json_success(fixture.run(&["workspace", "open", "demo", "new", "--json"]));
+    let new_path = Path::new(new["path"].as_str().unwrap());
+    assert_eq!(fixture_git(new_path, &["rev-parse", "HEAD"]), second);
+    assert_eq!(fixture_git(old_path, &["rev-parse", "HEAD"]), first);
+    assert_eq!(text_at(&source.join("tracked.txt")), "dirty source");
+    assert_eq!(fixture_git(&source, &["branch", "--show-current"]), "other");
+    let home = fixture.0.join("test-home/.sleek/sandbox");
+    assert!(home.join("projects.toml").is_file());
+    assert!(!home.join("state").exists());
+}
+
+#[test]
+fn workspace_remote_follows_remote_default_and_refuses_stale_fallback() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    let bare = fixture.0.join("remote.git");
+    fixture_git(
+        &fixture.0,
+        &[
+            "clone",
+            "--bare",
+            source.to_str().unwrap(),
+            bare.to_str().unwrap(),
+        ],
+    );
+    let url = git_url(&bare);
+    json_success(fixture.run(&[
+        "project",
+        "add",
+        "remote",
+        "--description",
+        "Remote fixture",
+        "--remote",
+        &url,
+        "--json",
+    ]));
+    let initial = json_success(fixture.run(&["workspace", "open", "remote", "first", "--json"]));
+    assert_eq!(
+        text_at(&Path::new(initial["path"].as_str().unwrap()).join("tracked.txt")),
+        "first"
+    );
+
+    fixture_git(&source, &["checkout", "-b", "next"]);
+    let second = fixture_commit(&source, "new default");
+    fixture_git(&source, &["push", bare.to_str().unwrap(), "next"]);
+    fixture_git(&bare, &["symbolic-ref", "HEAD", "refs/heads/next"]);
+    let new = json_success(fixture.run(&["workspace", "open", "remote", "second", "--json"]));
+    assert_eq!(
+        fixture_git(
+            Path::new(new["path"].as_str().unwrap()),
+            &["rev-parse", "HEAD"]
+        ),
+        second
+    );
+
+    fs::rename(&bare, fixture.0.join("offline.git")).unwrap();
+    let failed = fixture.run(&["workspace", "open", "remote", "third", "--json"]);
+    assert!(!failed.status.success());
+    let error: serde_json::Value = serde_json::from_slice(&failed.stdout).unwrap();
+    assert_eq!(error["error"]["code"], "workspace_request_failed");
+    assert!(!fixture
+        .0
+        .join("test-home/.sleek/sandbox/worktrees/remote/third")
+        .exists());
+}

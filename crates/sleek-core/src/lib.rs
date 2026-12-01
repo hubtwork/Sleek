@@ -10,3 +10,5 @@ pub trait Adapter {
 }
 
 pub mod managed;
+
+pub mod workspace;

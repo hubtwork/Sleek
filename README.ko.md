@@ -123,3 +123,30 @@ PR을 열기 전에 [기여 가이드](CONTRIBUTING.ko.md)를 확인해 주세�
 ## 라이선스
 
 Sleek은 [MIT 라이선스](LICENSE)로 배포됩니다. `LICENSE`에 있는 영어 원문을 따릅니다.
+
+## 관리형 코딩 작업 공간
+
+아직 릴리스되지 않은 작업 공간 기능은 Git이 필요하지만 GitHub CLI는 필요하지
+않습니다. 프로젝트를 처음 한 번 등록한 뒤, 연결한 코딩 에이전트에게 이름으로
+작업을 요청하세요.
+
+```sh
+sleek project add demo --description "데모 앱" --local /absolute/path/to/demo --branch main
+# 또는 원격 저장소의 현재 기본 브랜치를 기준으로 등록합니다.
+sleek project add upstream --description "업스트림 앱" --remote https://example.org/team/app.git
+sleek project list --json
+```
+
+새 에이전트 프로필에는 `sleek setup --apply`, 연결된 프로필에는 `sleek sync`를
+실행합니다. 공용 시작 지침은 번들 스킬을 `sleek workspace skill`로 읽도록 안내합니다.
+스킬은 `sleek workspace open <project-id> <task-id> --json`을 호출하고 반환된 경로를
+사용합니다. 호스트나 모델이 반드시 지침을 따른다는 뜻은 아닙니다. 신뢰하는 Git
+소스만 등록하세요. 원격 인증은 기존 Git 설정을 사용하며, URL에는 인증 정보를 넣지
+마세요.
+
+프로젝트 설명과 소스는 `~/.sleek/sandbox/projects.toml`, 프로젝트별 bare 기준 저장소는
+`sandbox/projects/`, 작업별 체크아웃은 `sandbox/worktrees/<project-id>/<task-id>/`에
+둡니다. 로컬은 체크아웃된 브랜치와 무관하게 등록한 브랜치의 커밋 HEAD를 사용하고,
+원격은 작업을 열 때마다 기본 브랜치를 다시 확인합니다. 갱신 실패 시 오래된 기준으로
+작업을 열지 않습니다. 원래 체크아웃이나 기존 작업 브랜치는 건드리지 않습니다.
+워크트리는 OS 권한 격리가 아니며, Sleek은 작업 공간을 자동 삭제하지 않습니다.

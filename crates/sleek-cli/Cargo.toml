@@ -9,3 +9,4 @@ publish.workspace = true
 [dependencies]
 sleek-core = { path = "../sleek-core" }
 sleek-adapters = { path = "../sleek-adapters" }
+serde_json = "1"
