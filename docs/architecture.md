@@ -92,6 +92,71 @@ flowchart LR
   hermetic. Sleek need not own model calls, sessions, sandboxing, or a plugin
   marketplace to prove value.
 
+## Target: attach once, launch from anywhere
+
+Installing the binary is not the same as attaching it to an agent. Sleek should
+offer an explicit user-scope attach for supported local CLI profiles. The
+canonical pack stays in `~/.sleek`; adapters own the agent-specific discovery
+rules and project projection. The remaining machine-specific paths never enter
+versioned project files.
+
+```mermaid
+flowchart LR
+    Home["~/.sleek: canonical pack"]
+    Attach["Attach plan → review → apply"]
+    Profiles["Global bootstrap in each active agent profile"]
+    Repo["Versioned repo policy and native project entries"]
+    Launch["Start agent from repo root, nested directory, or outside a repo"]
+    Native["Agent loads profile baseline and discovers project context"]
+    Doctor["Doctor: expected / attached / observed / unsupported"]
+
+    Home --> Attach
+    Attach --> Profiles
+    Profiles --> Native
+    Repo --> Native
+    Launch --> Native
+    Profiles --> Doctor
+    Native -. "native introspection, if available" .-> Doctor
+```
+
+| Local CLI | Default global bootstrap | Profile discovery to verify |
+| --- | --- | --- |
+| [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) | `~/.codex/AGENTS.md` | Honor `CODEX_HOME`; detect `AGENTS.override.md` and explain when it wins. |
+| [Claude Code](https://code.claude.com/docs/en/memory) | `~/.claude/CLAUDE.md` | Resolve the configured profile (see [settings](https://code.claude.com/docs/en/settings)); check effective memory and managed exclusions. |
+| [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) | `~/.gemini/GEMINI.md` | Honor [`GEMINI_CLI_HOME`](https://geminicli.com/docs/cli/enterprise/) as a parent of `.gemini`; inspect `context.fileName` and workspace trust. |
+
+- **Resolve the profile rather than guessing paths.** Detect the installed
+  executable, supported version, environment overrides, and active instruction
+  filename. Accept an explicit profile if a launcher or a different shell
+  injects overrides Sleek cannot see. An unknown path is a reported blocker,
+  not a reason to write to a default directory.
+- **Attach a small, versioned bootstrap.** Render a compact managed section
+  or documented native import. Show a diff first, preserve existing content
+  and permissions, and refuse to mutate a managed or ambiguous target. Record
+  the resolved path and content hash for idempotent updates and safe removal.
+  Do not change global settings, PATH aliases, or user tool permissions as
+  part of attachment. The common baseline belongs in bootstrap instructions;
+  skills publish discoverable metadata but load their full instructions only
+  on demand.
+- **Treat CWD and host boundaries explicitly.** A supported local profile
+  supplies a baseline even outside a repo. For project rules, use the native
+  discovery conventions and test a root, a nested path, a worktree, and a
+  directory outside Git. For a known agent, an opt-in
+  `sleek run <agent> -- ...` can preflight the profile, resolve the repo root,
+  and use a documented launch hook or instruction flag when appropriate.
+  It must not claim injection when only the disk layout was verified.
+- **Distinguish coverage from enforcement.** A direct launch in an
+  unattached profile, an already running session, a different machine or
+  container, or a cloud/IDE surface without native integration is not
+  covered automatically. Use checked-in project files or an explicit
+  environment bootstrap there. A loaded instruction does not guarantee
+  that the model obeys it; require objective outcomes in protected CI.
+- **Keep one canonical skill.** Where discovery overlaps, reuse it instead
+  of creating duplicate skill IDs. [Codex](https://learn.chatgpt.com/docs/customization/overview)
+  and [Gemini CLI](https://geminicli.com/docs/cli/skills/) support
+  `.agents/skills`; use the documented native discovery surface on other
+  hosts. Record whether a skill is merely discoverable or actually activated.
+
 ## First vertical slice: a focused change with evidence
 
 1. Bundle one skill, `verify-change`, with a short prompt: name the behavior
