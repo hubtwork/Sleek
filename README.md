@@ -2,50 +2,90 @@
 
 One repository workflow, native entry points for different coding agents.
 
-Sleek is an early Rust CLI. It installs a shared workflow into a project and
-writes lightweight agent adapters. It doesn't run an agent or require a
-provider SDK, API key, or server.
+Sleek is a Rust CLI for keeping project instructions in sync across Codex and
+Claude Code. It writes the entry points those agents expect and gives both a
+shared policy. It does not run agents or require a provider SDK, API key, or
+server.
 
-## Install from this checkout
+## Install
 
-With Rust and Cargo available:
+The default Sleek home is `~/.sleek`. Homebrew manages its own copy of the
+executable and puts it on your PATH; Sleek initializes its home when you first
+run `sleek setup` or `sleek init`. A standalone installation uses
+`~/.sleek/bin` for the executable.
+
+### Homebrew (planned)
+
+Once the first release is available in the tap:
 
 ```sh
-cargo install --locked --path crates/sleek-cli
+brew install hubtwork/tap/sleek
+sleek setup
 ```
 
-From the target project's root:
+### Prebuilt binaries (planned)
+
+Once a [GitHub release](https://github.com/hubtwork/Sleek/releases) is published,
+download the archive for your operating system and architecture. Compare the
+archive's SHA-256 digest with its entry in the release's `SHA256SUMS` file
+(for example, use `shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on
+Linux, or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell). Extract the
+archive, place `sleek` (or `sleek.exe` on Windows) in `~/.sleek/bin`, and add that
+directory to your PATH.
+
+### From source
+
+With Rust and Cargo installed, run these commands from the Sleek checkout on
+macOS or Linux:
+
+```sh
+cargo install --locked --path crates/sleek-cli --root "$HOME/.sleek"
+export PATH="$HOME/.sleek/bin:$PATH"
+sleek setup
+sleek --version
+```
+
+Add the PATH line to your shell configuration if you want it to persist. On
+Windows, run `cargo install --locked --path crates/sleek-cli --root "$HOME/.sleek"`
+in PowerShell and add `$HOME\.sleek\bin` to your user PATH.
+
+## Set up a project
+
+Run these commands from the target project's root:
 
 ```sh
 sleek init all
-# Or choose a single agent:
-sleek init codex
-sleek init claude
+# Or choose one agent: sleek init codex / sleek init claude
 
-# Preview a native entry point without changing anything:
+# Preview an entry point without writing any files:
 sleek render claude
 ```
 
-Both agents refer to `.sleek/workflow.md`. Codex receives a pointer from
-`AGENTS.md`; Claude Code uses the import in `CLAUDE.md`. Start a new agent
-session from the project to pick up the instructions. If an entry point already
-exists, Sleek keeps it intact. Review the output of `sleek render <agent>`
-and merge the pointer yourself. Commit the shared workflow and chosen entry
-points so everyone has the same conventions.
+Sleek creates `~/.sleek/workflow.md` as a reusable starter. Edit it to set
+your defaults for future projects, or set `SLEEK_HOME` to an absolute path
+to use a different home. `sleek init` copies the starter into a project only
+when its own policy does not exist. Edit the project's `.sleek/workflow.md`
+to change its rules.
+Codex reads the pointer in `AGENTS.md`; Claude Code imports the policy through
+`CLAUDE.md`. If Sleek finds an existing entry point, it keeps it intact. Use
+`sleek render <agent>` to preview the text and merge the pointer yourself.
+Commit the project policy and the chosen entry points, then start a new agent
+session. The home directory is per-user; it does not replace the repository
+policy.
 
 ## Architecture
 
-`sleek` (CLI and filesystem) → `sleek-adapters` (agent-native documents) →
-`sleek-core` (shared workflow and adapter contract). The CLI also uses the core.
-Neither the core nor the adapters read or write the host filesystem.
+- `sleek-core`: shared workflows and the adapter contract.
+- `sleek-adapters`: agent-specific entry-point rendering.
+- `sleek`: commands and filesystem operations.
 
-See [architecture and roadmap](docs/architecture.md). The checked-in policy is
-guidance, not a sandbox or a substitute for CI controls.
+See [architecture and roadmap](docs/architecture.md). The policy supplies
+instructions, not a sandbox or a substitute for CI controls.
 
-## Verify
+## Contributing
 
-```sh
-cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
-```
+Read the [contribution guide](CONTRIBUTING.md) before opening a PR, and use the
+[security policy](SECURITY.md) for private security reports.
+
+No open-source license has been selected yet. Public access to this repository
+is not an open-source license.

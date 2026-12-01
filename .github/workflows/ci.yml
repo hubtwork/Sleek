@@ -1,5 +1,10 @@
 name: Rust CI
-on: [push, pull_request]
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -7,14 +12,32 @@ permissions:
 jobs:
   verify:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - run: rustup update stable --no-self-update
       - run: rustup default stable
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - name: Test Homebrew formula generation
+        if: runner.os == 'Linux'
+        run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
+  ci-gate:
+    name: CI gate
+    runs-on: ubuntu-latest
+    needs: [verify]
+    if: ${{ always() }}
+    permissions: {}
+    steps:
+      - name: Require every platform to pass
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+        run: test "$VERIFY_RESULT" = success

@@ -3,19 +3,21 @@ use sleek_core::{Adapter, DEFAULT_POLICY, POLICY_PATH};
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const HELP: &str = "\
 Sleek: shared repository workflow for coding agents
 
 Usage:
+  sleek setup
   sleek init <codex|claude|all>
   sleek render <codex|claude>
   sleek --help
   sleek --version
 
-Run init from the target project's root. It never replaces existing files.
+Run setup to initialize ~/.sleek, or set SLEEK_HOME to an absolute path.
+Run init from the target project's root. Neither command replaces existing files.
 ";
 
 fn main() -> ExitCode {
@@ -35,6 +37,9 @@ fn run(args: &[String]) -> Result<(), String> {
         [flag] if flag == "--help" || flag == "-h" => print!("{HELP}"),
         [flag] if flag == "--version" || flag == "-V" => {
             println!("sleek {}", env!("CARGO_PKG_VERSION"))
+        }
+        [command] if command == "setup" => {
+            setup_home()?;
         }
         [command, agent] if command == "render" => {
             print!("{}", adapter(agent)?.render(POLICY_PATH));
@@ -61,21 +66,58 @@ fn adapter(name: &str) -> Result<&'static dyn Adapter, String> {
     }
 }
 
-fn init(root: &Path, adapters: &[&dyn Adapter]) -> Result<(), String> {
-    let dir = root.join(".sleek");
-    match fs::create_dir(&dir) {
-        Ok(()) => {}
-        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
-            let kind = fs::symlink_metadata(&dir)
-                .map_err(|err| format!("{}: {err}", dir.display()))?
-                .file_type();
-            if !kind.is_dir() {
-                return Err(".sleek must be a real directory, not a file or symlink".into());
-            }
-        }
-        Err(err) => return Err(format!("{}: {err}", dir.display())),
+fn sleek_home() -> Result<PathBuf, String> {
+    let absolute = |key| {
+        env::var_os(key)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    if let Some(path) = absolute("SLEEK_HOME") {
+        return if path.is_absolute() {
+            Ok(path)
+        } else {
+            Err("SLEEK_HOME must be an absolute path".into())
+        };
     }
-    create_only(&root.join(POLICY_PATH), DEFAULT_POLICY, false)?;
+    let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    absolute(key)
+        .filter(|path| path.is_absolute())
+        .map(|path| path.join(".sleek"))
+        .ok_or_else(|| {
+            format!("cannot determine home; set {key} or SLEEK_HOME to an absolute path")
+        })
+}
+
+fn ensure_directory(path: &Path) -> Result<(), String> {
+    if let Err(err) = fs::create_dir_all(path) {
+        return Err(format!("{}: {err}", path.display()));
+    }
+    let kind = fs::symlink_metadata(path)
+        .map_err(|err| format!("{}: {err}", path.display()))?
+        .file_type();
+    if !kind.is_dir() {
+        return Err(format!(
+            "{} must be a real directory, not a symlink",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn setup_home() -> Result<PathBuf, String> {
+    let home = sleek_home()?;
+    ensure_directory(&home)?;
+    let policy = home.join("workflow.md");
+    create_only(&policy, DEFAULT_POLICY, false)?;
+    Ok(policy)
+}
+
+fn init(root: &Path, adapters: &[&dyn Adapter]) -> Result<(), String> {
+    ensure_directory(&root.join(".sleek"))?;
+    let home_policy = setup_home()?;
+    let policy = fs::read_to_string(&home_policy)
+        .map_err(|err| format!("{}: {err}", home_policy.display()))?;
+    create_only(&root.join(POLICY_PATH), &policy, false)?;
     for adapter in adapters {
         create_only(
             &root.join(adapter.entrypoint()),

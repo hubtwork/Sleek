@@ -1,0 +1,50 @@
+# Contributing to Sleek
+
+Sleek is early. For a bug, file an issue with the command, expected and actual
+behavior, Sleek version, and operating system. Use a small test project if you
+can, and remove credentials and private repository details. Report security
+concerns through [SECURITY.md](SECURITY.md), not a public issue.
+
+For a feature or a change to the project policy, the user-facing CLI, or the
+adapter contract, discuss the scope before writing a large patch. Explain who
+needs the change and what would count as done.
+
+## Develop and verify
+
+Use stable Rust and run the checks from the repository root:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+```
+
+When changing the CLI, try it from a disposable project root so existing
+instructions stay untouched. Add a regression test when it protects an
+observable behavior. Keep filesystem and agent-specific behavior outside
+`sleek-core`. Update the README when a CLI command or install path changes.
+
+## Submit a change
+
+Open a pull request against `main` from a topic branch or fork. Keep the diff
+focused, list what you verified, and call out any compatibility impact. Changes
+to `main` go through PRs, not direct or force pushes. The required **CI gate**
+must pass before merge. Do not include credentials, private prompts, or logs
+from projects you do not have permission to share.
+
+## Release checklist (maintainers)
+
+1. Change the workspace package version in `Cargo.toml` and regenerate
+   `Cargo.lock` in the same PR. Merge that PR after CI passes.
+2. In GitHub Actions, manually run **Release** on `main` to verify all target
+   archives and checksums without publishing.
+3. Tag the merged commit as `vX.Y.Z`, matching the workspace version, and push
+   the tag. The release workflow rejects tags for commits not on `main`.
+4. Check the GitHub release for the per-platform archives, `SHA256SUMS`, and
+   `sleek.rb`. If the tap automation opened a formula PR in
+   `hubtwork/homebrew-tap`, review and merge it. If not, use the attached
+   `sleek.rb` to open the tap PR manually. Confirm the Homebrew installation
+   after the formula is merged. For automatic tap PRs, configure a Sleek
+   Actions secret named `TAP_REPO_TOKEN` with access only to
+   `hubtwork/homebrew-tap` and read/write Contents and Pull requests permissions.
+   Never share the token in a PR or issue.

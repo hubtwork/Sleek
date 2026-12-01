@@ -23,6 +23,9 @@ impl Project {
     fn run(&self, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_sleek"))
             .current_dir(&self.0)
+            .env_remove("SLEEK_HOME")
+            .env("HOME", self.0.join("test-home"))
+            .env("USERPROFILE", self.0.join("test-home"))
             .args(args)
             .output()
             .unwrap()
@@ -85,4 +88,24 @@ fn init_does_not_follow_a_symlinked_policy_directory() {
     assert!(!project.run(&["init", "all"]).status.success());
     assert_eq!(fs::read_dir(&outside.0).unwrap().count(), 0);
     assert!(!project.0.join("AGENTS.md").exists());
+}
+
+#[test]
+fn setup_seeds_the_default_home_and_init_copies_its_custom_policy() {
+    let project = Project::new();
+    let home_policy = project.0.join("test-home/.sleek/workflow.md");
+    assert!(project.run(&["setup"]).status.success());
+    assert!(fs::read_to_string(&home_policy)
+        .unwrap()
+        .contains("Sleek workflow"));
+    assert!(!project.0.join(".sleek").exists());
+
+    fs::write(&home_policy, b"my shared policy\n").unwrap();
+    assert!(project.run(&["setup"]).status.success());
+    assert!(project.run(&["init", "codex"]).status.success());
+    assert_eq!(
+        fs::read(project.0.join(".sleek/workflow.md")).unwrap(),
+        b"my shared policy\n"
+    );
+    assert_eq!(fs::read(home_policy).unwrap(), b"my shared policy\n");
 }
