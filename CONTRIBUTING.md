@@ -34,6 +34,13 @@ to `main` go through PRs, not direct or force pushes. The required **CI gate**
 must pass before merge. Do not include credentials, private prompts, or logs
 from projects you do not have permission to share.
 
+Every PR, including docs-only changes, needs end-to-end verification of its
+final revision and an image of the actual result in the PR body. For
+non-runtime changes, run `cargo test --locked -p sleek --test cli`. Use a
+terminal capture, rendered log excerpt, or UI screenshot. Link the CI run
+when applicable and keep the PR in draft while verification or evidence is
+missing or failing. See [AGENTS.md](AGENTS.md) for repository rules.
+
 ## Release checklist (maintainers)
 
 1. Change the workspace package version in `Cargo.toml` and regenerate

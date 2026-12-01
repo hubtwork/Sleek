@@ -41,6 +41,25 @@ write files. Existing project policy and entry points are kept intact. The home
 policy is a starter, not a live override: editing it does not change existing
 projects. Sleek does not yet install skills, execute checks, or launch agents.
 
+## Code boundaries: hexagonal architecture and deep modules
+
+- **Inbound:** `sleek-cli` adapts arguments and JSON to public Rust use-case
+  APIs. The binary entrypoint composes the implementations. New command
+  handlers do not run Git, write files, or decide product policy.
+- **Core:** `sleek-core` owns application policy and use-case APIs. Organize it
+  by capability, not by operation or framework layer. Keep the public surface
+  small: for example, opening a workspace is one use case, not a protocol the
+  CLI or skill reconstructs from fetch, HEAD lookup, and worktree calls.
+  Keep ports close to the capability that needs them. A public Rust function
+  can be an inbound port; add traits only where a real dependency crosses the boundary.
+- **Outbound:** `sleek-adapters` implements core ports for Git, Sleek Home
+  persistence, and native agent files. Dependencies point toward the core.
+  Skills are shared input-side recipes that invoke the CLI; installing a
+  skill into a host is an outbound operation, not host-specific workflow policy.
+- **Current vs. target:** `attach.rs` still performs orchestration and writes in
+  the CLI crate. Preserve its behavior and move those responsibilities out in
+  a focused refactor, not incidentally in unrelated PRs.
+
 ## Target: a Rust workflow core and versioned content
 
 ```mermaid
@@ -76,7 +95,7 @@ flowchart LR
 | Surface | Responsibility |
 | --- | --- |
 | Rust core | Validate versioned inputs and compute effective config, installation plans, and check specs without provider SDKs or subprocesses. |
-| Rust CLI and runner | Read files, apply create-only or explicit reviewed changes, execute configured checks as program plus arguments, and emit exit status and output. Do not turn model-written text into a shell command. Run executable checks only for a trusted checkout. |
+| Rust CLI and outbound adapters | The CLI translates commands and results. Outbound adapters read files, apply approved writes, and execute configured checks as a program plus arguments without turning model-written text into shell commands. Execute checks only for a trusted checkout. |
 | Workflow policy | Durable project rules and decision boundaries: what must hold, who can decide, when to stop. |
 | Prompt templates | Task-specific scaffolding for a decision or deliverable. They guide model judgment and do not grant permissions. |
 | Skills | Named, discoverable recipes with trigger descriptions, references, and optional calls to named Sleek checks. Keep portable content separate from agent-specific discovery files. |
