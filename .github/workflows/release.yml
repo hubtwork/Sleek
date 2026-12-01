@@ -97,7 +97,9 @@ jobs:
             executable="$executable.exe"
           fi
           [[ "$("$executable" --version | tr -d '\r')" == "sleek ${TAG#v}" ]]
+          git show HEAD:LICENSE > "$RUNNER_TEMP/sleek-license"
           python scripts/package_release.py --tag "$TAG" --directory dist \
+            --license "$RUNNER_TEMP/sleek-license" \
             build --target "$TARGET" --binary "$executable"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -124,7 +126,9 @@ jobs:
         run: |
           set -euo pipefail
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
-          python3 scripts/package_release.py --tag "$TAG" --directory dist verify
+          git show HEAD:LICENSE > "$RUNNER_TEMP/sleek-license"
+          python3 scripts/package_release.py --tag "$TAG" --directory dist \
+            --license "$RUNNER_TEMP/sleek-license" verify
           python3 scripts/generate_homebrew_formula.py \
             --repository "$GITHUB_REPOSITORY" --tag "$TAG" --directory dist > dist/sleek.rb
           ruby -c dist/sleek.rb
