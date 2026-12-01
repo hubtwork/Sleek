@@ -1,5 +1,7 @@
 # Security policy
 
+[한국어](SECURITY.ko.md)
+
 Please report a suspected vulnerability privately. Start at
 [GitHub Security Advisories](https://github.com/hubtwork/Sleek/security/advisories).
 If **Report a vulnerability** is available, use it to send a private report.

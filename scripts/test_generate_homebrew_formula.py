@@ -21,6 +21,8 @@ class HomebrewFormulaTest(unittest.TestCase):
             formula = render("hubtwork/Sleek", "v1.2.3", directory)
             self.assertIn('version "1.2.3"', formula)
             self.assertIn('bin.install "sleek"', formula)
+            self.assertIn('license "MIT"', formula)
+            self.assertIn('pkgshare.install "LICENSE"', formula)
             self.assertIn("sleek setup --apply", formula)
             self.assertIn("sleek setup --dry-run", formula)
             self.assertIn('refute (testpath/".sleek").exist?', formula)

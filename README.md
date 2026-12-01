@@ -1,5 +1,7 @@
 # Sleek
 
+[한국어](README.ko.md)
+
 One repository workflow, native entry points for different coding agents.
 
 Sleek is a Rust CLI for keeping project instructions in sync across Codex and
@@ -34,8 +36,8 @@ From the [GitHub releases](https://github.com/hubtwork/Sleek/releases), download
 archive's SHA-256 digest with its entry in the release's `SHA256SUMS` file
 (for example, use `shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on
 Linux, or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell). Extract the
-archive, place `sleek` (or `sleek.exe` on Windows) in `~/.sleek/bin`, and add that
-directory to your PATH.
+archive, which contains the executable and `LICENSE`. Place `sleek` (or
+`sleek.exe` on Windows) in `~/.sleek/bin`, and add that directory to your PATH.
 
 ### From source
 
@@ -98,7 +100,10 @@ the policy through `CLAUDE.md` and `GEMINI.md`. If Sleek finds an existing entry
 `sleek render <agent>` to preview the text and merge the pointer yourself.
 Commit the project policy and the chosen entry points, then start a new agent
 session. The home directory is per-user; it does not replace the repository
-policy.
+policy. In a nested launch, a host can require consent to load a repo policy
+outside the startup directory (for example, Claude Code's external imports).
+If the policy isn't available, start from the Git root or approve the native
+request; Sleek doesn't bypass it.
 
 ## Architecture
 
@@ -114,5 +119,7 @@ instructions, not a sandbox or a substitute for CI controls.
 Read the [contribution guide](CONTRIBUTING.md) before opening a PR, and use the
 [security policy](SECURITY.md) for private security reports.
 
-No open-source license has been selected yet. Public access to this repository
-is not an open-source license.
+## License
+
+Sleek is licensed under the [MIT License](LICENSE). The English license text
+in `LICENSE` is authoritative.

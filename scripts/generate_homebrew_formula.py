@@ -30,6 +30,7 @@ def render(repository: str, tag: str, directory: Path) -> str:
         '  desc "Shared repository workflows for coding agents"',
         f'  homepage "{homepage}"',
         f'  version "{version}"',
+        '  license "MIT"',
         "",
     ]
     for system, arches in TARGETS.items():
@@ -50,6 +51,7 @@ def render(repository: str, tag: str, directory: Path) -> str:
     lines.extend([
         "  def install",
         '    bin.install "sleek"',
+        '    pkgshare.install "LICENSE"',
         "  end",
         "",
         "  def caveats",
@@ -61,6 +63,7 @@ def render(repository: str, tag: str, directory: Path) -> str:
         "",
         "  test do",
         '    assert_equal "sleek #{version}", shell_output("#{bin}/sleek --version").strip',
+        '    assert_predicate pkgshare/"LICENSE", :file?',
         '    ENV["SLEEK_HOME"] = (testpath/".sleek").to_s',
         '    shell_output("#{bin}/sleek setup --dry-run")',
         '    refute (testpath/".sleek").exist?',
