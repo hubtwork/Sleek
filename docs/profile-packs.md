@@ -54,6 +54,16 @@ unsafe projection. CI uses committed project rules and the installed Sleek
 binary, and reports the actual binary and kit versions. Add exact pinning later
 only if a concrete reproducibility need warrants it.
 
+### What the agent reads, and when
+
+Start with `profile/rules.md` for short, accepted guidance on every task and
+`profile/prompts/` for templates deliberately selected by the user or workflow.
+Add `profile/skills/` only for a recurring procedure with a clear trigger. A
+skill can name a supported Rust check; personal instructions cannot install or
+authorize executable code. The inbox never becomes an instruction discovery
+path. The first slice uses one rules file, one review prompt, and one candidate
+review. No folder is created just to reserve a name.
+
 ## Feedback becomes a candidate, not a rule
 
 1. **Capture.** Start with an explicit user correction, the outcome of an
