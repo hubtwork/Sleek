@@ -185,3 +185,5 @@ flowchart LR
    Verify the skill is discoverable, failed checks never look green, and the
    contract change is handed to a human rather than silently implemented.
    Keep the existing GitHub merge rule independent of how either model responds.
+
+Next design proposal: [Shared packs and personal profiles](profile-packs.md).
