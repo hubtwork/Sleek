@@ -8,3 +8,5 @@ pub trait Adapter {
     fn entrypoint(&self) -> &'static str;
     fn render(&self, policy_path: &str) -> String;
 }
+
+pub mod managed;

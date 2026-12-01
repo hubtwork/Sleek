@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a release and create the version tag if absent (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -33,7 +39,7 @@ jobs:
             | jq -er '.packages[] | select(.name == "sleek") | .version')"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             if [[ "$GITHUB_REF" != refs/heads/main ]]; then
-              echo "::error::Run the release dry run against main."
+              echo "::error::Dispatch this workflow on main."
               exit 1
             fi
             TAG="v$version"
@@ -49,6 +55,7 @@ jobs:
           fi
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.target }}
@@ -134,8 +141,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push'
-    needs: package
+    if: github.event_name == 'push' || inputs.publish
+    needs: [validate, package]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -148,26 +155,73 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+          DISPATCH_PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
+          (
+            cd dist
+            sha256sum --check SHA256SUMS
+          )
+          resolve_tag() {
+            local refs
+            refs="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+              "refs/tags/$TAG" "refs/tags/$TAG^{}")" || return
+            awk -v ref="refs/tags/$TAG" \
+              '$2 == ref { tag=$1 } $2 == ref "^{}" { peeled=$1 } END { if (peeled) print peeled; else if (tag) print tag }' \
+              <<<"$refs"
+          }
+          verify_tag() {
+            local actual
+            actual="$(resolve_tag)"
+            if [[ "$actual" != "$COMMIT" ]]; then
+              echo "::error::Expected tag $TAG to resolve to $COMMIT; found ${actual:-no tag}."
+              return 1
+            fi
+          }
+
+          tag_commit="$(resolve_tag)"
+          create_args=(--verify-tag)
+          if [[ "$tag_commit" == "$COMMIT" ]]; then
+            :
+          elif [[ -z "$tag_commit" && "$GITHUB_EVENT_NAME" == workflow_dispatch \
+              && "$GITHUB_REF" == refs/heads/main && "$DISPATCH_PUBLISH" == true ]]; then
+            create_args=(--target "$COMMIT")
+          else
+            echo "::error::Expected tag $TAG to resolve to $COMMIT; found ${tag_commit:-no tag}."
+            exit 1
+          fi
+
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
             --json isDraft --jq .isDraft > release-state.txt; then
             if [[ "$(cat release-state.txt)" == false ]]; then
+              verify_tag
               echo "Release already published; existing assets will not be replaced."
               exit 0
             fi
             gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" dist/* --verify-tag --generate-notes --draft \
+            gh release create "$TAG" dist/* "${create_args[@]}" --generate-notes --draft \
               --title "Sleek $TAG" --repo "$GITHUB_REPOSITORY"
           fi
-          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+
+          # A draft without a tag creates it when published. Recheck in case
+          # a tag was added during asset uploads before setting the exact target.
+          tag_commit="$(resolve_tag)"
+          if [[ -z "$tag_commit" && "$GITHUB_EVENT_NAME" == workflow_dispatch \
+              && "$GITHUB_REF" == refs/heads/main && "$DISPATCH_PUBLISH" == true ]]; then
+            gh release edit "$TAG" --draft=false --target "$COMMIT" --repo "$GITHUB_REPOSITORY"
+          else
+            verify_tag
+            gh release edit "$TAG" --draft=false --verify-tag --repo "$GITHUB_REPOSITORY"
+          fi
+          verify_tag
 
   tap:
     name: Propose Homebrew formula update
-    if: github.event_name == 'push' && github.repository == 'hubtwork/Sleek'
-    needs: publish
+    if: (github.event_name == 'push' || inputs.publish) && github.repository == 'hubtwork/Sleek'
+    needs: [validate, publish]
     runs-on: ubuntu-24.04
     steps:
       - name: Open or reuse tap pull request
@@ -175,7 +229,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.TAP_REPO_TOKEN }}
           RELEASE_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.validate.outputs.tag }}
           TAP_REPO: hubtwork/homebrew-tap
         run: |
           set -euo pipefail

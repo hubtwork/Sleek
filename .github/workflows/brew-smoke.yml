@@ -1,0 +1,72 @@
+name: Homebrew smoke
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published Sleek version without the v prefix
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: Brew install (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Install from the public tap and run the formula test
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          brew install hubtwork/tap/sleek
+          brew test hubtwork/tap/sleek
+          binary="$(brew --prefix hubtwork/tap/sleek)/bin/sleek"
+          [[ "$("$binary" --version)" == "sleek $VERSION" ]]
+          echo "SLEEK_BINARY=$binary" >> "$GITHUB_ENV"
+
+      - name: Verify setup, repeat sync, and project init with a clean home
+        shell: bash
+        run: |
+          set -euo pipefail
+          isolated="$(mktemp -d)"
+          export HOME="$isolated/home"
+          unset SLEEK_HOME CODEX_HOME CLAUDE_CONFIG_DIR GEMINI_CLI_HOME
+          mkdir -p "$HOME/.codex" "$HOME/.claude" "$HOME/.gemini" "$isolated/project/nested"
+          printf 'keep my existing Codex instructions\n' > "$HOME/.codex/AGENTS.md"
+          cd "$isolated/project"
+          git init -q
+          "$SLEEK_BINARY" setup --dry-run
+          test ! -e "$HOME/.sleek"
+          test ! -e "$HOME/.claude/CLAUDE.md"
+          "$SLEEK_BINARY" setup --apply
+          "$SLEEK_BINARY" doctor
+          test -s "$HOME/.sleek/workflow.md"
+          test -s "$HOME/.codex/AGENTS.md"
+          test -s "$HOME/.claude/CLAUDE.md"
+          test -s "$HOME/.gemini/GEMINI.md"
+          grep -Fx 'keep my existing Codex instructions' "$HOME/.codex/AGENTS.md"
+          cp "$HOME/.codex/AGENTS.md" "$isolated/codex.expected"
+          cp "$HOME/.claude/CLAUDE.md" "$isolated/claude.expected"
+          cp "$HOME/.gemini/GEMINI.md" "$isolated/gemini.expected"
+          cd "$isolated/project/nested"
+          "$SLEEK_BINARY" sync
+          cmp "$HOME/.codex/AGENTS.md" "$isolated/codex.expected"
+          cmp "$HOME/.claude/CLAUDE.md" "$isolated/claude.expected"
+          cmp "$HOME/.gemini/GEMINI.md" "$isolated/gemini.expected"
+          cd "$isolated/project"
+          "$SLEEK_BINARY" init all
+          test -s .sleek/workflow.md
+          test -s AGENTS.md
+          test -s CLAUDE.md
+          test -s GEMINI.md
