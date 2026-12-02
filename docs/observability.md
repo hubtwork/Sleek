@@ -46,7 +46,7 @@ like this. `reason` is present only for recognized safety blocks:
 {
   "schema_version": 1,
   "timestamp_unix_ms": 1796200000000,
-  "sleek_version": "0.2.0",
+  "sleek_version": "0.3.0",
   "operation": "workspace_close",
   "outcome": "blocked",
   "reason": "local_files",
