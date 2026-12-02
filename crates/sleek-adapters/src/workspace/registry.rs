@@ -1,6 +1,6 @@
 use super::{at, sandbox, Lock};
 use serde::{Deserialize, Serialize};
-use sleek_core::workspace::{Id, Project, ProjectRegistry, Source};
+use sleek_core::workspace::{GitHubTarget, Id, Project, ProjectRegistry, Source};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
@@ -19,6 +19,8 @@ struct Entry {
     path: Option<PathBuf>,
     branch: Option<String>,
     url: Option<String>,
+    github_host: Option<String>,
+    github_repo: Option<String>,
 }
 
 impl Entry {
@@ -31,7 +33,12 @@ impl Entry {
             (None, None, Some(url)) => Source::Remote { url: url.clone() },
             _ => return Err(format!("invalid source for project '{key}'")),
         };
-        Project::new(Id::parse(key)?, self.description.clone(), source)
+        let github = match (&self.github_host, &self.github_repo) {
+            (None, None) => None,
+            (Some(host), Some(repo)) => Some(GitHubTarget::parse(host, repo)?),
+            _ => return Err(format!("incomplete GitHub identity for '{key}'")),
+        };
+        Ok(Project::new(Id::parse(key)?, self.description.clone(), source)?.with_github(github))
     }
 }
 
@@ -94,6 +101,8 @@ impl ProjectRegistry for TomlRegistry {
                 path: local,
                 branch,
                 url: remote,
+                github_host: project.github_target().map(|t| t.hostname().into()),
+                github_repo: project.github_target().map(|t| t.repository().into()),
             },
         );
         let data =

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub struct GitWorktrees {
-    home: PathBuf,
+    pub(super) home: PathBuf,
 }
 
 impl GitWorktrees {
@@ -91,6 +91,59 @@ fn baseline(repo: &Path, project: &Project) -> Result<(OsString, String), String
     }
 }
 
+pub(super) fn prepare_repo(projects: &Path, id: &str) -> Result<PathBuf, String> {
+    let repo = projects.join(id);
+    if !existing_dir(&repo)? {
+        dir(&repo)?;
+    }
+    let repo_head = repo.join("HEAD");
+    match fs::symlink_metadata(&repo_head) {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Err("managed Git HEAD must be a regular file".into()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            run(
+                git(&repo).args([
+                    "init",
+                    "--bare",
+                    "--template=",
+                    "--initial-branch=sleek-base",
+                    ".",
+                ]),
+                "initialize the managed Git repository",
+            )?;
+        }
+        Err(err) => return Err(at(&repo_head, err)),
+    }
+
+    Ok(repo)
+}
+
+pub(super) fn refresh(repo: &Path, project: &Project, destination: &str) -> Result<String, String> {
+    let (source, reference) = baseline(repo, project)?;
+    run(
+        bare(repo).args(["check-ref-format", &reference]),
+        "validate baseline branch",
+    )?;
+    let refspec = format!("+{reference}:{destination}");
+    run(
+        bare(repo)
+            .args([
+                "fetch",
+                "--no-tags",
+                "--no-prune",
+                "--no-auto-gc",
+                "--no-write-fetch-head",
+                "--no-recurse-submodules",
+                "--",
+            ])
+            .arg(source)
+            .arg(refspec),
+        "fetch the registered baseline",
+    )?;
+
+    Ok(reference)
+}
+
 impl WorkspaceGit for GitWorktrees {
     fn open(&self, project: &Project, branch: &str, path: &Path) -> Result<(), String> {
         let root = sandbox(&self.home, true)?.ok_or("missing sandbox directory")?;
@@ -113,42 +166,8 @@ impl WorkspaceGit for GitWorktrees {
             Err(err) => return Err(at(path, err)),
         }
 
-        let repo = projects.join(id);
-        if !existing_dir(&repo)? {
-            dir(&repo)?;
-        }
-        let repo_head = repo.join("HEAD");
-        match fs::symlink_metadata(&repo_head) {
-            Ok(meta) if meta.is_file() => {}
-            Ok(_) => return Err("managed Git HEAD must be a regular file".into()),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                run(
-                    git(&repo).args([
-                        "init",
-                        "--bare",
-                        "--template=",
-                        "--initial-branch=sleek-base",
-                        ".",
-                    ]),
-                    "initialize the managed Git repository",
-                )?;
-            }
-            Err(err) => return Err(at(&repo_head, err)),
-        }
-
-        let (source, reference) = baseline(&repo, project)?;
-        run(
-            bare(&repo).args(["check-ref-format", &reference]),
-            "validate baseline branch",
-        )?;
-        let refspec = format!("+{reference}:refs/heads/sleek-base");
-        run(
-            bare(&repo)
-                .args(["fetch", "--no-tags", "--no-recurse-submodules", "--"])
-                .arg(source)
-                .arg(refspec),
-            "fetch the registered baseline",
-        )?;
+        let repo = prepare_repo(&projects, id)?;
+        refresh(&repo, project, "refs/heads/sleek-base")?;
 
         let mut no_hooks = OsString::from("core.hooksPath=");
         no_hooks.push(repo.join("sleek-disabled-hooks"));

@@ -312,7 +312,13 @@ fn fixture_commit(path: &Path, contents: &str) -> String {
 }
 
 fn json_success(output: Output) -> serde_json::Value {
-    let text = expect_success(output);
+    assert!(
+        output.status.success(),
+        "stderr: {}\nstdout: {}",
+        String::from_utf8_lossy(&output.stderr),
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}: {text}"))
 }
 
@@ -339,10 +345,12 @@ fn workspace_skill_opens_latest_local_branch_without_touching_original() {
         assert!(instructions.contains("sleek workspace skill"));
         assert!(instructions.contains("list, preview, or close Sleek workspaces"));
         assert!(instructions.contains("ordinary read-only repository questions"));
+        assert!(instructions.contains("use a pinned inspection"));
     }
     let skill = expect_success(fixture.run(&["workspace", "skill"]));
     assert!(skill.contains("sleek project list --json"));
     assert!(skill.contains("sleek workspace open <project-id> <task-id> --json"));
+    assert!(skill.contains("sleek project inspect <project-id> --json"));
 
     let source = fixture_repo(&fixture.0);
     let first = fixture_git(&source, &["rev-parse", "HEAD"]);
@@ -667,4 +675,317 @@ fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
         fixture_git(&repo, &["rev-parse", "refs/heads/sleek/only-local"]),
         tip
     );
+}
+
+#[test]
+fn project_inspection_pins_git_snapshots_without_checkouts() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::write(
+        source.join("tracked.txt"),
+        "snapshot A\nneedle[1]\nneedlee\n",
+    )
+    .unwrap();
+    fs::write(source.join("other file.txt"), "second needle[1]\n").unwrap();
+    fs::write(source.join("binary.dat"), b"needle[1]\0").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("needle[1]", source.join("link.txt")).unwrap();
+    fixture_git(&source, &["add", "."]);
+    fixture_git(&source, &["commit", "-m", "snapshot A"]);
+    let first = fixture_git(&source, &["rev-parse", "HEAD"]);
+    register_fixture(&fixture, &source);
+
+    assert!(!fixture
+        .run(&["project", "read", "demo", &first, "tracked.txt", "--json"])
+        .status
+        .success());
+    let pin = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(pin["project"], "demo");
+    assert_eq!(pin["commit"], first);
+    assert!(!fixture
+        .run(&["project", "read", "demo", &first, "binary.dat", "--json"])
+        .status
+        .success());
+    #[cfg(unix)]
+    assert!(!fixture
+        .run(&["project", "read", "demo", &first, "link.txt", "--json"])
+        .status
+        .success());
+
+    let second = fixture_commit(&source, "snapshot B");
+    fixture_git(&source, &["checkout", "-b", "unrelated-checkout"]);
+    fs::write(source.join("tracked.txt"), "uncommitted local edit").unwrap();
+    fs::write(fixture.0.join("tracked.txt"), "unrelated working directory").unwrap();
+
+    let new_pin = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(new_pin["commit"], second);
+    for (commit, expected) in [
+        (first.as_str(), "snapshot A\nneedle[1]\nneedlee\n"),
+        (second.as_str(), "snapshot B"),
+    ] {
+        let read = json_success(fixture.run(&[
+            "project",
+            "read",
+            "demo",
+            commit,
+            "tracked.txt",
+            "--json",
+        ]));
+        assert_eq!(read["project"], "demo");
+        assert_eq!(read["commit"], commit);
+        assert_eq!(read["path"], "tracked.txt");
+        assert_eq!(read["text"], expected);
+    }
+    let search =
+        json_success(fixture.run(&["project", "search", "demo", &first, "needle[1]", "--json"]));
+    let matches = search["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 2);
+    assert!(matches.iter().any(|row| {
+        row["path"] == "tracked.txt" && row["line"] == 2 && row["text"] == "needle[1]"
+    }));
+    assert!(matches.iter().any(|row| {
+        row["path"] == "other file.txt" && row["line"] == 1 && row["text"] == "second needle[1]"
+    }));
+    assert_eq!(search["commit"], first);
+    assert_eq!(search["truncated"], false);
+    let limited = json_success(fixture.run(&[
+        "project",
+        "search",
+        "demo",
+        &first,
+        "needle[1]",
+        "--limit",
+        "1",
+        "--json",
+    ]));
+    assert_eq!(limited["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(limited["truncated"], true);
+
+    assert_eq!(
+        text_at(&source.join("tracked.txt")),
+        "uncommitted local edit"
+    );
+    assert_eq!(
+        fixture_git(&source, &["branch", "--show-current"]),
+        "unrelated-checkout"
+    );
+    let worktrees = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+    assert_eq!(worktrees["workspaces"], serde_json::json!([]));
+    let home = fixture.0.join("test-home/.sleek/sandbox");
+    assert!(!home.join("worktrees/demo").exists());
+    assert!(!home.join("state").exists());
+
+    // A history rewrite drops commits that are no longer reachable from the
+    // current inspection head. Even if Git still has their objects, never
+    // substitute a stale commit or silently read from the rewritten baseline.
+    fixture_git(&source, &["checkout", "--force", "--orphan", "rewrite"]);
+    let third = fixture_commit(&source, "unrelated snapshot C");
+    fixture_git(&source, &["update-ref", "refs/heads/trunk", &third]);
+    let rewritten = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(rewritten["commit"], third);
+    for commit in [first.as_str(), second.as_str()] {
+        let unavailable =
+            fixture.run(&["project", "read", "demo", commit, "tracked.txt", "--json"]);
+        assert!(!unavailable.status.success());
+        let body: serde_json::Value = serde_json::from_slice(&unavailable.stdout).unwrap();
+        assert!(body.get("text").is_none());
+    }
+}
+
+#[test]
+fn project_inspection_rejects_escapes_and_stale_refreshes() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    let bare = fixture.0.join("remote.git");
+    fixture_git(
+        &fixture.0,
+        &[
+            "clone",
+            "--bare",
+            source.to_str().unwrap(),
+            bare.to_str().unwrap(),
+        ],
+    );
+    json_success(fixture.run(&[
+        "project",
+        "add",
+        "remote",
+        "--description",
+        "Offline fixture",
+        "--remote",
+        &git_url(&bare),
+        "--json",
+    ]));
+    let pin = json_success(fixture.run(&["project", "inspect", "remote", "--json"]));
+    let pinned = pin["commit"].as_str().unwrap();
+    let unavailable = "f".repeat(pinned.len());
+    for args in [
+        vec!["project", "inspect", "unknown"],
+        vec!["project", "read", "unknown", pinned, "tracked.txt"],
+        vec!["project", "read", "remote", "HEAD", "tracked.txt"],
+        vec!["project", "read", "remote", &pinned[..8], "tracked.txt"],
+        vec!["project", "read", "remote", &unavailable, "tracked.txt"],
+        vec!["project", "read", "remote", pinned, "../tracked.txt"],
+        vec!["project", "read", "remote", pinned, "/tracked.txt"],
+        vec!["project", "read", "remote", pinned, r"C:\tracked.txt"],
+        vec!["project", "search", "remote", pinned, ""],
+    ] {
+        let output = fixture.run(&args);
+        assert!(
+            !output.status.success(),
+            "{args:?} unexpectedly succeeded: {}",
+            String::from_utf8_lossy(&output.stdout),
+        );
+    }
+    fs::rename(&bare, fixture.0.join("offline.git")).unwrap();
+    let refresh = fixture.run(&["project", "inspect", "remote", "--json"]);
+    assert!(!refresh.status.success());
+    let error: serde_json::Value = serde_json::from_slice(&refresh.stdout).unwrap();
+    assert!(error.get("error").is_some());
+    assert!(error.get("commit").is_none());
+    let cached =
+        json_success(fixture.run(&["project", "read", "remote", pinned, "tracked.txt", "--json"]));
+    assert_eq!(cached["text"], "first");
+}
+
+#[test]
+fn project_github_identity_requires_both_fields() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    for (flag, value) in [
+        ("--github-host", "github.example.org"),
+        ("--github-repo", "Org/Repo"),
+    ] {
+        let result = fixture.run(&[
+            "project",
+            "add",
+            "invalid",
+            "--description",
+            "Incomplete GitHub identity",
+            "--local",
+            source.to_str().unwrap(),
+            "--branch",
+            "trunk",
+            flag,
+            value,
+            "--json",
+        ]);
+        assert!(!result.status.success());
+    }
+    let projects = json_success(fixture.run(&["project", "list", "--json"]));
+    assert_eq!(projects["projects"], serde_json::json!([]));
+}
+
+#[cfg(unix)]
+#[test]
+fn project_github_targets_declared_host_only_when_requested() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    let bin = fixture.0.join("bin");
+    fs::create_dir(&bin).unwrap();
+    let gh = bin.join("gh");
+    fs::write(
+        &gh,
+        br#"#!/bin/sh
+printf '%s\n' "$@" > "$SLEEK_TEST_GH_ARGS"
+printf '%s\n' '{"id":42,"full_name":"Org/Repo","default_branch":"main","private":true,"html_url":"https://github.example.org/Org/Repo"}'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+    let args_file = fixture.0.join("gh-args");
+    let search_path = std::env::join_paths(
+        std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        fixture
+            .command()
+            .env("PATH", &search_path)
+            .env("SLEEK_TEST_GH_ARGS", &args_file)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    register_fixture(&fixture, &source);
+    json_success(run(&[
+        "project",
+        "add",
+        "configured",
+        "--description",
+        "Explicit API identity",
+        "--local",
+        source.to_str().unwrap(),
+        "--branch",
+        "trunk",
+        "--github-host",
+        "github.example.org",
+        "--github-repo",
+        "Org/Repo",
+        "--json",
+    ]));
+    let inspect = json_success(run(&["project", "inspect", "configured", "--json"]));
+    json_success(run(&[
+        "project",
+        "read",
+        "configured",
+        inspect["commit"].as_str().unwrap(),
+        "tracked.txt",
+        "--json",
+    ]));
+    assert!(!run(&["project", "github", "demo", "--json"])
+        .status
+        .success());
+    assert!(!args_file.exists());
+    json_success(run(&["project", "github", "configured", "--json"]));
+    let arguments = text_at(&args_file);
+    let args = arguments.lines().collect::<Vec<_>>();
+    assert_eq!(args.first(), Some(&"api"));
+    assert!(args
+        .windows(2)
+        .any(|args| args == ["--hostname", "github.example.org"]));
+    assert!(args.windows(2).any(|args| args == ["--method", "GET"]));
+    assert!(args.contains(&"repos/Org/Repo"));
+}
+
+#[test]
+fn project_inspection_rejects_a_worktree_only_commit() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let baseline = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    let task = workspace_fixture(&fixture, "unshared");
+    let task_commit = fixture_commit(&task, "unpublished task change");
+    for action in ["read", "search"] {
+        let result = fixture.run(&[
+            "project",
+            action,
+            "demo",
+            &task_commit,
+            "tracked.txt",
+            "--json",
+        ]);
+        assert!(!result.status.success(), "accepted unshared task commit");
+    }
+    let read = json_success(fixture.run(&[
+        "project",
+        "read",
+        "demo",
+        baseline["commit"].as_str().unwrap(),
+        "tracked.txt",
+        "--json",
+    ]));
+    assert_eq!(read["text"], "first");
+
+    // Read refresh must not alter workspace close's separately fetched baseline.
+    let cache = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    fixture_git(
+        &source,
+        &["fetch", cache.to_str().unwrap(), "sleek/unshared"],
+    );
+    fixture_git(&source, &["merge", "--ff-only", "FETCH_HEAD"]);
+    let next = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(next["commit"], task_commit);
+    workspace_close_blocked(&fixture, "unshared", "not reachable");
 }
