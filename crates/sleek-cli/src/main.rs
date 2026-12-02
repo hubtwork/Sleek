@@ -22,6 +22,8 @@ Usage:
   sleek project add <id> --description <text> --remote <url> [--json]
   sleek project list [--json]
   sleek workspace open <project-id> <task-id> [--json]
+  sleek workspace list [<project-id>] [--json]
+  sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]
   sleek workspace skill
   sleek --help
   sleek --version

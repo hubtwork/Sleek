@@ -1,5 +1,8 @@
+use super::lifecycle;
 use super::{at, dir, existing_dir, sandbox, Lock};
-use sleek_core::workspace::{Project, Source, WorkspaceGit};
+use sleek_core::workspace::{
+    CloseMode, CloseSafety, HistoryPolicy, Listed, Project, Source, WorkspaceGit,
+};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -16,7 +19,7 @@ impl GitWorktrees {
     }
 }
 
-fn git(cwd: &Path) -> Command {
+pub(super) fn git(cwd: &Path) -> Command {
     let mut command = Command::new("git");
     command
         .current_dir(cwd)
@@ -41,10 +44,10 @@ fn git(cwd: &Path) -> Command {
     command
 }
 
-fn run(command: &mut Command, stage: &str) -> Result<Vec<u8>, String> {
+pub(super) fn run(command: &mut Command, stage: &str) -> Result<Vec<u8>, String> {
     let out = command.output().map_err(|err| {
         if err.kind() == io::ErrorKind::NotFound {
-            String::from("Git is required to open a workspace; install Git and try again")
+            String::from("Git is required to manage workspaces; install Git and try again")
         } else {
             format!("{stage}: {err}")
         }
@@ -56,7 +59,7 @@ fn run(command: &mut Command, stage: &str) -> Result<Vec<u8>, String> {
     Ok(out.stdout)
 }
 
-fn bare(path: &Path) -> Command {
+pub(super) fn bare(path: &Path) -> Command {
     let mut command = git(path);
     command.arg("--git-dir").arg(path);
     command
@@ -166,5 +169,20 @@ impl WorkspaceGit for GitWorktrees {
             "create the task worktree",
         )?;
         Ok(())
+    }
+
+    fn list(&self, project: &Project, path: &Path) -> Result<Vec<Listed>, String> {
+        lifecycle::list(&self.home, project, path)
+    }
+
+    fn close(
+        &self,
+        project: &Project,
+        branch: &str,
+        path: &Path,
+        mode: CloseMode,
+        history: HistoryPolicy,
+    ) -> Result<CloseSafety, String> {
+        lifecycle::close(&self.home, project, branch, path, mode, history)
     }
 }
