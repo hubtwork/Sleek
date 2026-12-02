@@ -1,4 +1,4 @@
-//! Privacy-minimal outcomes from a fixed set of Sleek-owned operations.
+//! Privacy-minimal Sleek outcomes and explicitly scoped host observations.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Operation {
@@ -62,6 +62,35 @@ pub struct Event {
     pub operation: Operation,
     pub outcome: Outcome,
     pub duration_ms: u64,
+}
+
+/// Codex invoked its Bash PostToolUse callback. This does not attest to
+/// successful exit, elapsed execution time, or complete tool coverage.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CodexBashCompleted {
+    pub timestamp_unix_ms: u64,
+    pub sleek_version: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum JournalEvent {
+    Cli(Event),
+    CodexBash(CodexBashCompleted),
+}
+
+impl JournalEvent {
+    pub fn timestamp_unix_ms(&self) -> u64 {
+        match self {
+            Self::Cli(event) => event.timestamp_unix_ms,
+            Self::CodexBash(event) => event.timestamp_unix_ms,
+        }
+    }
+}
+
+impl From<Event> for JournalEvent {
+    fn from(event: Event) -> Self {
+        Self::Cli(event)
+    }
 }
 
 pub struct OperationStats {
