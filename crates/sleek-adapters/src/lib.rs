@@ -136,7 +136,7 @@ impl Agent {
         }
 
         let pointer = format!(
-            "Before planning or editing, read the Sleek workflow at `{path}` and follow it. Use more specific repository instructions when they conflict. For a coding change in a registered Sleek project, run `sleek workspace skill` to load the shared workspace skill before editing."
+            "Before planning or editing, read the Sleek workflow at `{path}` and follow it. Use more specific repository instructions when they conflict. For a coding change in a registered Sleek project, or a request to list, preview, or close Sleek workspaces, run `sleek workspace skill` before taking action. Do not open a worktree for ordinary read-only repository questions."
         );
         // Documented @paths are native in Claude/Gemini. Do not use an import
         // when tokenization is uncertain; the explicit read instruction remains.
