@@ -44,7 +44,7 @@ v1에서 완료 시각은 UTC Unix 밀리초, 소요 시간은 단조 시계 기
 {
   "schema_version": 1,
   "timestamp_unix_ms": 1796200000000,
-  "sleek_version": "0.2.0",
+  "sleek_version": "0.3.0",
   "operation": "workspace_close",
   "outcome": "blocked",
   "reason": "local_files",

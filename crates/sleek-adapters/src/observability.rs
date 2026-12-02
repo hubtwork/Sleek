@@ -292,7 +292,17 @@ fn open_regular(path: &Path, write: bool, fresh: bool) -> io::Result<File> {
     Ok(file)
 }
 
-fn lock(root: &Path) -> io::Result<File> {
+struct JournalLock(File);
+
+impl Drop for JournalLock {
+    fn drop(&mut self) {
+        // Windows can defer releasing a lock when its handle is only closed.
+        // Unlock before closing so the next writer can proceed immediately.
+        let _ = FileExt::unlock(&self.0);
+    }
+}
+
+fn lock(root: &Path) -> io::Result<JournalLock> {
     let path = root.join("journal.lock");
     let file = match open_regular(&path, true, true) {
         Ok(file) => file,
@@ -304,7 +314,7 @@ fn lock(root: &Path) -> io::Result<File> {
     let contended = fs2::lock_contended_error().raw_os_error();
     for _ in 0..25 {
         match FileExt::try_lock_exclusive(&file) {
-            Ok(()) => return Ok(file),
+            Ok(()) => return Ok(JournalLock(file)),
             Err(error) if error.raw_os_error() == contended => {
                 thread::sleep(Duration::from_millis(10))
             }
@@ -550,10 +560,13 @@ mod tests {
     fn concurrent_appends_remain_separate_complete_rows() {
         let fixture = Fixture::new();
         let day = 20_000;
+        let start = std::sync::Barrier::new(5);
         std::thread::scope(|scope| {
             for worker in 0..5 {
                 let journal = fixture.journal();
+                let start = &start;
                 scope.spawn(move || {
+                    start.wait();
                     for i in 0..5 {
                         journal.append(event(day, worker * 5 + i)).unwrap();
                     }
