@@ -1196,3 +1196,134 @@ fn local_observation_is_optional_and_never_changes_git_results() {
     assert!(!path.exists());
     assert_eq!(text_at(&state), "fixture obstruction");
 }
+
+fn invoke_codex_observer(
+    fixture: &Project,
+    opt_in: Option<&str>,
+    general: Option<&str>,
+    input: &[u8],
+) {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut command = fixture.command();
+    command.env_remove("SLEEK_CODEX_OBSERVATION");
+    if let Some(opt_in) = opt_in {
+        command.env("SLEEK_CODEX_OBSERVATION", opt_in);
+    }
+    if let Some(general) = general {
+        command.env("SLEEK_OBSERVABILITY", general);
+    }
+    let mut child = command
+        .args(["observe", "codex-post-tool-use"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // A no-op may close stdin before the producer finishes.
+    let _ = child.stdin.take().unwrap().write_all(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        output.stdout.is_empty() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn codex_callback_is_opt_in_and_not_a_cli_success_or_latency_sample() {
+    let fixture = Project::new();
+    let fake_hook = br#"{
+        "hook_event_name": "PostToolUse", "tool_name": "Bash",
+        "session_id": "synthetic-session-private",
+        "turn_id": "synthetic-turn-private",
+        "tool_use_id": "synthetic-tool-private",
+        "model": "synthetic-model-private",
+        "cwd": "/synthetic/cwd/private",
+        "transcript_path": "/synthetic/transcript/private",
+        "tool_input": {"command": "synthetic-command-private"},
+        "tool_response": "synthetic-result-private",
+        "exit_code": 27, "duration_ms": 7654321
+    }"#;
+    invoke_codex_observer(&fixture, None, None, fake_hook);
+    invoke_codex_observer(&fixture, Some("true"), None, fake_hook);
+    invoke_codex_observer(&fixture, Some("on"), Some("off"), fake_hook);
+    let home = fixture.0.join("test-home/.sleek");
+    assert!(!home.join("state").exists());
+
+    // A normal CLI invocation produces the same v0.3-style event shape.
+    assert!(!fixture
+        .run(&["project", "inspect", "not-registered"])
+        .status
+        .success());
+    invoke_codex_observer(&fixture, Some("on"), None, fake_hook);
+    let observed = json_success(fixture.run(&["events", "--json"]));
+    assert_eq!(observed["malformed_rows"], 0);
+    let rows = observed["events"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    let host = rows
+        .iter()
+        .find(|row| row["source"] == "codex_hook")
+        .unwrap();
+    assert_eq!(host.as_object().unwrap().len(), 6);
+    assert_eq!(host["schema_version"], 1);
+    assert!(host["timestamp_unix_ms"].as_u64().unwrap() > 0);
+    assert_eq!(host["sleek_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(host["event"], "tool.completed");
+    assert_eq!(host["tool_family"], "shell");
+    assert!(host.get("outcome").is_none() && host.get("duration_ms").is_none());
+    let cli = rows
+        .iter()
+        .find(|row| row["operation"] == "project_inspect")
+        .unwrap();
+    assert_eq!(cli["outcome"], "failed");
+    assert!(cli["duration_ms"].is_u64());
+    let stats = json_success(fixture.run(&["stats", "--json"]));
+    assert_eq!(stats["total"], 1);
+    assert_eq!(stats["host_observations"]["codex_bash_completions"], 1);
+    let raw = fs::read_dir(home.join("state/events"))
+        .unwrap()
+        .filter_map(|entry| {
+            let path = entry.unwrap().path();
+            (path.extension().and_then(|value| value.to_str()) == Some("jsonl"))
+                .then(|| text_at(&path))
+        })
+        .collect::<Vec<_>>()
+        .join("");
+    for private in [
+        "-private",
+        "/synthetic",
+        "tool_input",
+        "tool_response",
+        "session_id",
+        "exit_code",
+        "7654321",
+    ] {
+        assert!(!raw.contains(private), "journal leaked {private}");
+    }
+}
+
+#[test]
+fn codex_callback_rejects_other_tools_malformed_oversized_and_failed_storage() {
+    let fixture = Project::new();
+    for payload in [
+        &b"{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\"}"[..],
+        &b"{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"apply_patch\"}"[..],
+        &b"{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"tool_name\":\"Bash\"}"[..],
+        &b"{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"tool_input\":"[..],
+        &b"{\"tool_name\":\"Bash\"}"[..],
+    ] {
+        invoke_codex_observer(&fixture, Some("on"), None, payload);
+    }
+    let good = br#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#;
+    let mut oversized = good.to_vec();
+    oversized.resize(512 * 1024 + 1, b' ');
+    invoke_codex_observer(&fixture, Some("on"), None, &oversized);
+    let home = fixture.0.join("test-home/.sleek");
+    assert!(!home.join("state").exists());
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("state"), "unwritable journal shape").unwrap();
+    invoke_codex_observer(&fixture, Some("on"), None, good);
+    assert_eq!(text_at(&home.join("state")), "unwritable journal shape");
+}

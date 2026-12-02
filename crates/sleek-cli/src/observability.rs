@@ -1,12 +1,38 @@
 use serde_json::json;
-use sleek_adapters::observability::{LocalJournal, Record, DEFAULT_RETENTION_DAYS};
-use sleek_core::observability::{summarize, Event, Operation, Outcome};
+use sleek_adapters::observability::{
+    is_bash_completion, LocalJournal, Record, DEFAULT_RETENTION_DAYS,
+};
+use sleek_core::observability::{
+    summarize, CodexBashCompleted, Event, JournalEvent, Operation, Outcome,
+};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 fn enabled() -> bool {
     std::env::var_os("SLEEK_OBSERVABILITY").as_deref() != Some(std::ffi::OsStr::new("off"))
+}
+
+fn codex_enabled() -> bool {
+    enabled()
+        && std::env::var_os("SLEEK_CODEX_OBSERVATION").as_deref()
+            == Some(std::ffi::OsStr::new("on"))
+}
+
+pub fn observe(args: &[String]) -> Result<(), String> {
+    if !matches!(args, [source] if source == "codex-post-tool-use") {
+        return Err("use sleek observe codex-post-tool-use".into());
+    }
+    if codex_enabled() && is_bash_completion(std::io::stdin().lock()) {
+        // A hook is observational only. Read/write failures cannot block the host.
+        if let Ok(home) = super::sleek_home() {
+            let _ = journal(&home).append(JournalEvent::CodexBash(CodexBashCompleted {
+                timestamp_unix_ms: now(),
+                sleek_version: env!("CARGO_PKG_VERSION").into(),
+            }));
+        }
+    }
+    Ok(())
 }
 
 fn journal(home: &Path) -> LocalJournal {
@@ -94,6 +120,13 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             let mut any = false;
             for event in events {
                 any = true;
+                let JournalEvent::Cli(event) = event else {
+                    println!(
+                        "{}\ttool.completed\tcodex_hook\tshell",
+                        event.timestamp_unix_ms()
+                    );
+                    continue;
+                };
                 let reason = match event.outcome {
                     Outcome::Blocked(reason) => reason.as_str(),
                     _ => "-",
@@ -115,7 +148,19 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             }
         }
     } else {
-        let stats = summarize(&snapshot.events);
+        let mut completions = 0;
+        let cli_events = snapshot
+            .events
+            .into_iter()
+            .filter_map(|event| match event {
+                JournalEvent::Cli(event) => Some(event),
+                JournalEvent::CodexBash(_) => {
+                    completions += 1;
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        let stats = summarize(&cli_events);
         if json_output {
             let operations: Vec<_> = stats
                 .into_iter()
@@ -130,7 +175,8 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             println!(
                 "{}",
                 json!({"recording_enabled":enabled(), "malformed_rows":malformed,
-                "total":snapshot.events.len(), "operations":operations})
+                "total":cli_events.len(), "operations":operations,
+                "host_observations":{"codex_bash_completions":completions}})
             );
         } else {
             for op in stats {
@@ -146,6 +192,7 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
                     duration(op.duration_p95_ms)
                 );
             }
+            println!("codex_hook: {completions} Bash completion callbacks observed (no exit status or duration)");
             if malformed > 0 {
                 println!("skipped {malformed} malformed rows or segments");
             }

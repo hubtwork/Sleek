@@ -1,7 +1,10 @@
 //! Local, bounded JSONL journal. Only fixed-schema completion events are serialized.
+mod codex;
+
+pub use codex::is_bash_completion;
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
-use sleek_core::observability::{Event, Operation, Outcome};
+use sleek_core::observability::{CodexBashCompleted, Event, JournalEvent, Operation, Outcome};
 use sleek_core::workspace::CloseBlocker;
 use std::cmp::Reverse;
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -21,7 +24,7 @@ const MAX_ROW_BYTES: u64 = 512;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Record {
+struct CliRecord {
     schema_version: u8,
     timestamp_unix_ms: u64,
     sleek_version: String,
@@ -32,7 +35,7 @@ pub struct Record {
     duration_ms: u64,
 }
 
-impl From<Event> for Record {
+impl From<Event> for CliRecord {
     fn from(event: Event) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
@@ -49,16 +52,9 @@ impl From<Event> for Record {
     }
 }
 
-impl Record {
+impl CliRecord {
     fn into_event(self) -> Option<Event> {
-        if self.schema_version != SCHEMA_VERSION
-            || self.sleek_version.is_empty()
-            || self.sleek_version.len() > 32
-            || !self
-                .sleek_version
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'+'))
-        {
+        if self.schema_version != SCHEMA_VERSION || !valid_version(&self.sleek_version) {
             return None;
         }
         let operation = Operation::parse(&self.operation)?;
@@ -84,8 +80,86 @@ impl Record {
     }
 }
 
+fn valid_version(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 32
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'+'))
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CodexRecord {
+    schema_version: u8,
+    timestamp_unix_ms: u64,
+    sleek_version: String,
+    event: String,
+    source: String,
+    tool_family: String,
+}
+
+impl From<CodexBashCompleted> for CodexRecord {
+    fn from(event: CodexBashCompleted) -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            timestamp_unix_ms: event.timestamp_unix_ms,
+            sleek_version: event.sleek_version,
+            event: "tool.completed".into(),
+            source: "codex_hook".into(),
+            tool_family: "shell".into(),
+        }
+    }
+}
+
+impl CodexRecord {
+    fn into_event(self) -> Option<CodexBashCompleted> {
+        if self.schema_version != SCHEMA_VERSION
+            || !valid_version(&self.sleek_version)
+            || self.event != "tool.completed"
+            || self.source != "codex_hook"
+            || self.tool_family != "shell"
+        {
+            return None;
+        }
+        Some(CodexBashCompleted {
+            timestamp_unix_ms: self.timestamp_unix_ms,
+            sleek_version: self.sleek_version,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct Record(WireRecord);
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(untagged)]
+enum WireRecord {
+    Cli(CliRecord),
+    Codex(CodexRecord),
+}
+
+impl From<JournalEvent> for Record {
+    fn from(event: JournalEvent) -> Self {
+        Self(match event {
+            JournalEvent::Cli(event) => WireRecord::Cli(event.into()),
+            JournalEvent::CodexBash(event) => WireRecord::Codex(event.into()),
+        })
+    }
+}
+
+impl Record {
+    fn into_event(self) -> Option<JournalEvent> {
+        match self.0 {
+            WireRecord::Cli(event) => event.into_event().map(JournalEvent::Cli),
+            WireRecord::Codex(event) => event.into_event().map(JournalEvent::CodexBash),
+        }
+    }
+}
+
 pub struct Snapshot {
-    pub events: Vec<Event>,
+    pub events: Vec<JournalEvent>,
     pub malformed_rows: usize,
 }
 
@@ -112,12 +186,13 @@ impl LocalJournal {
         }
     }
 
-    pub fn append(&self, event: Event) -> io::Result<()> {
+    pub fn append(&self, event: impl Into<JournalEvent>) -> io::Result<()> {
+        let event = event.into();
         let root = self
             .root(true)?
             .ok_or_else(|| io::Error::other("journal directory missing"))?;
         let _guard = lock(&root)?;
-        let day = event.timestamp_unix_ms / DAY_MS;
+        let day = event.timestamp_unix_ms() / DAY_MS;
         let today = iso_date(day);
         let cutoff = iso_date(day.saturating_sub(self.retention_days - 1));
         prune(&root, &cutoff)?;
@@ -197,7 +272,7 @@ impl LocalJournal {
                         .flatten()
                         .and_then(Record::into_event)
                         .filter(|event| {
-                            iso_date(event.timestamp_unix_ms / DAY_MS) == segment.name[..10]
+                            iso_date(event.timestamp_unix_ms() / DAY_MS) == segment.name[..10]
                         });
                     if let Some(event) = event {
                         result.events.push(event);
@@ -209,7 +284,7 @@ impl LocalJournal {
         }
         result
             .events
-            .sort_by_key(|event| Reverse(event.timestamp_unix_ms));
+            .sort_by_key(|event| Reverse(event.timestamp_unix_ms()));
         Ok(result)
     }
 
@@ -241,7 +316,7 @@ impl LocalJournal {
     }
 }
 
-fn row(event: Event) -> io::Result<Vec<u8>> {
+fn row(event: JournalEvent) -> io::Result<Vec<u8>> {
     let mut bytes = serde_json::to_vec(&Record::from(event)).map_err(io::Error::other)?;
     bytes.push(b'\n');
     Ok(bytes)
@@ -474,6 +549,41 @@ mod tests {
     }
 
     #[test]
+    fn reads_an_unchanged_v030_record_alongside_a_codex_record() {
+        let fixture = Fixture::new();
+        let journal = fixture.journal();
+        let day = 20_000;
+        let timestamp = day * DAY_MS;
+        let root = journal.root(true).unwrap().unwrap();
+        let original = format!(
+            r#"{{"schema_version":1,"timestamp_unix_ms":{timestamp},"sleek_version":"0.3.0","operation":"workspace_close_preview","outcome":"blocked","reason":"local_files","duration_ms":42}}"#
+        );
+        let path = root.join(format!("{}-000000.jsonl", iso_date(day)));
+        fs::write(&path, format!("{original}\n")).unwrap();
+        journal
+            .append(JournalEvent::CodexBash(CodexBashCompleted {
+                timestamp_unix_ms: timestamp,
+                sleek_version: "0.3.0".into(),
+            }))
+            .unwrap();
+        let snapshot = journal.snapshot(timestamp).unwrap();
+        assert_eq!(snapshot.malformed_rows, 0);
+        assert_eq!(snapshot.events.len(), 2);
+        assert!(matches!(&snapshot.events[0], JournalEvent::CodexBash(_)));
+        assert_eq!(
+            snapshot.events[1],
+            Event {
+                sleek_version: "0.3.0".into(),
+                ..event(day, 42)
+            }
+            .into()
+        );
+        assert!(fs::read_to_string(path)
+            .unwrap()
+            .starts_with(&format!("{original}\n")));
+    }
+
+    #[test]
     fn utc_date_format_covers_leap_year() {
         assert_eq!(iso_date(0), "1970-01-01");
         assert_eq!(iso_date(19_782), "2024-02-29");
@@ -502,8 +612,8 @@ mod tests {
         journal.append(event(day, 44)).unwrap();
         let after = journal.snapshot(day * DAY_MS).unwrap();
         assert_eq!((after.events.len(), after.malformed_rows), (2, 1));
-        assert_eq!(after.events[0], event(day, 44));
-        assert_eq!(after.events[1], event(day, 33));
+        assert_eq!(after.events[0], event(day, 44).into());
+        assert_eq!(after.events[1], event(day, 33).into());
     }
 
     #[test]
@@ -575,7 +685,14 @@ mod tests {
         });
         let snapshot = fixture.journal().snapshot(day * DAY_MS).unwrap();
         assert_eq!(snapshot.malformed_rows, 0);
-        let mut values: Vec<_> = snapshot.events.iter().map(|e| e.duration_ms).collect();
+        let mut values: Vec<_> = snapshot
+            .events
+            .iter()
+            .map(|event| match event {
+                JournalEvent::Cli(event) => event.duration_ms,
+                _ => panic!("unexpected host event"),
+            })
+            .collect();
         values.sort_unstable();
         assert_eq!(values, (0..25).collect::<Vec<_>>());
     }

@@ -33,6 +33,7 @@ Usage:
   sleek workspace skill
   sleek events [--limit N] [--json]
   sleek stats [--json]
+  sleek observe codex-post-tool-use
   sleek --help
   sleek --version
 
@@ -58,6 +59,9 @@ fn run(args: &[String]) -> Result<(), String> {
         [flag] if flag == "--help" || flag == "-h" => print!("{HELP}"),
         [flag] if flag == "--version" || flag == "-V" => {
             println!("sleek {}", env!("CARGO_PKG_VERSION"))
+        }
+        [command, rest @ ..] if command == "observe" => {
+            observability::observe(rest)?;
         }
         [command, rest @ ..] if matches!(command.as_str(), "events" | "stats") => {
             observability::run(command, rest)?;

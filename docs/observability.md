@@ -19,7 +19,7 @@ Recording is on by default and local only. Set `SLEEK_OBSERVABILITY=off` to skip
 new recording for a process or its launched agent session; this does not erase
 previous records. Events are not required for the underlying Git commands, and
 a write failure does not change their exit status. There is no database engine,
-daemon, agent hook, or network exporter.
+daemon or network exporter. Host observations are off by default.
 
 ## Event contract
 
@@ -28,7 +28,7 @@ schema, when the operation finished, and the Sleek version. The operation,
 outcome, reason code and duration are structured fields. Recording is not an
 audit guarantee: a process killed before completion may leave no record.
 Arguments, command output, local paths, project or task names, source code and
-conversations are never collected. The absence of an event is not evidence
+conversations are never written to Sleek records. The absence of an event is not evidence
 that an agent did nothing.
 
 The CLI adapts the parsed operation to an observation and supplies the clock.
@@ -73,3 +73,61 @@ its files while Sleek is running.
 blocked, and failed outcomes separately and reports p50/p95 durations by
 operation. These are statistics for Sleek commands, not agent or model
 performance. The close preview is its own operation in both views.
+
+## Optional Codex Bash callback
+
+Opt in only for an intended local Codex project. In that project's
+`.codex/hooks.json`, add the following entry, preserving any existing hooks.
+Replace the example path with the absolute path to your trusted Sleek
+executable. Sleek never installs hooks, modifies user configuration, or marks a
+hook trusted. Review this exact definition in Codex's `/hooks` before trusting
+it. See the [Codex hooks reference](https://developers.openai.com/codex/hooks).
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/absolute/path/to/sleek\" observe codex-post-tool-use",
+            "timeout": 1
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Launch just the intended session from that project with
+`SLEEK_CODEX_OBSERVATION=on codex` (PowerShell: set
+`$env:SLEEK_CODEX_OBSERVATION = "on"` in the launching shell; remove it afterwards).
+Leaving it unset skips these records. `SLEEK_OBSERVABILITY=off` disables all new
+recording even if the hook is configured and opted in. A disabled, malformed,
+oversized, unsupported or unwritable callback returns silently; it never blocks
+Codex or changes the tool result.
+
+The hook gets a JSON envelope from Codex over stdin. Sleek bounds it to 512 KiB,
+reads only the hook event and tool name for classification, and never writes the
+other fields to disk. Recorded fields are the schema version, receipt time,
+Sleek version, `event: "tool.completed"`, `source: "codex_hook"` and
+`tool_family: "shell"`. This is a local callback observation, not authenticated
+proof that Codex ran a command. No command, output, prompt, path, host/session
+identifier, exit status or duration is persisted. A nonzero shell exit can
+also produce `PostToolUse`; a later poll can deliver it for a unified-exec
+command. Missing callbacks do not establish that a command did not run, no
+coverage ratio is implied, and no other host or tool is observed.
+
+`events --json` may interleave Sleek-operation and Codex callback rows under the
+same storage limits. `stats --json` keeps `total`, success/failure counts and
+durations exclusive to Sleek CLI operations; it reports Codex callbacks
+separately as `host_observations.codex_bash_completions`. Earlier v0.3.0 journals
+remain readable; if you roll back to v0.3.0, that reader skips the new host rows
+as malformed but still reads the unchanged CLI rows. Previous rows are not
+deleted by turning off the hook.
+
+The CLI test suite exercises this entry point with synthetic Codex-format input;
+it does not require a signed-in Codex session or install a hook.
