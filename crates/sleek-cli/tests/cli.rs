@@ -337,6 +337,8 @@ fn workspace_skill_opens_latest_local_branch_without_touching_original() {
         expect_success(fixture.run(&["setup", "--apply", "--agent", &profile[1..]]));
         let instructions = text_at(&fixture.0.join("test-home").join(profile).join(entrypoint));
         assert!(instructions.contains("sleek workspace skill"));
+        assert!(instructions.contains("list, preview, or close Sleek workspaces"));
+        assert!(instructions.contains("ordinary read-only repository questions"));
     }
     let skill = expect_success(fixture.run(&["workspace", "skill"]));
     assert!(skill.contains("sleek project list --json"));
