@@ -149,3 +149,13 @@ sleek project list --json
 원격은 작업을 열 때마다 기본 브랜치를 다시 확인합니다. 갱신 실패 시 오래된 기준으로
 작업을 열지 않습니다. 원래 체크아웃이나 기존 작업 브랜치는 건드리지 않습니다.
 워크트리는 OS 권한 격리가 아니며, Sleek은 작업 공간을 자동 삭제하지 않습니다.
+
+다음 작업 공간 기능에서는 직접 찾고 정리할 수 있습니다.
+
+```sh
+sleek workspace list demo --json
+sleek workspace close demo task-id --dry-run --json
+sleek workspace close demo task-id --json   # 작업 임시 파일을 버려도 될 때만
+```
+
+임시 파일은 커밋하지 않도록 주의하세요. 자세한 내용은 [작업 공간 보호와 복구](docs/workspaces.ko.md)를 참고하세요.

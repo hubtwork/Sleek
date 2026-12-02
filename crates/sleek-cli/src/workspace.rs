@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
-use sleek_core::workspace::{Id, Project, Source, Workspace};
+use sleek_core::workspace::{CloseMode, HistoryPolicy, Id, Project, Source, Workspace};
 
 const SKILL: &str = include_str!("../skills/workspace/SKILL.md");
 
@@ -88,8 +88,84 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
         ("workspace", [action, project, task]) if action == "open" => {
             let opened = service.open(&Id::parse(project)?, &Id::parse(task)?)?;
             Ok((
-                json!({"project": project, "task": task, "path": opened.path, "branch": opened.branch}),
+                json!({"project": project, "task": task, "path": opened.path, "branch": opened.branch, "scratch": opened.scratch}),
                 format!("opened {} at {}", opened.branch, opened.path.display()),
+            ))
+        }
+        ("workspace", [action, projects @ ..]) if action == "list" && projects.len() <= 1 => {
+            let project = projects.first().map(|id| Id::parse(id)).transpose()?;
+            let rows = service.list(project.as_ref())?;
+            let value = rows
+                .iter()
+                .map(|row| {
+                    json!({
+                        "project": row.project.as_str(), "task": row.task.as_str(), "path": row.path,
+                        "branch": row.branch, "locked": row.locked, "prunable": row.prunable
+                    })
+                })
+                .collect::<Vec<_>>();
+            let human = if rows.is_empty() {
+                "no managed workspaces".into()
+            } else {
+                rows.iter()
+                    .map(|row| {
+                        let branch = row.branch.as_deref().unwrap_or("(detached)");
+                        let lock = if row.locked { " [locked]" } else { "" };
+                        let prunable = if row.prunable { " [prunable]" } else { "" };
+                        format!(
+                            "{}/{}\t{}\t{}{lock}{prunable}",
+                            row.project.as_str(),
+                            row.task.as_str(),
+                            branch,
+                            row.path.display()
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            Ok((json!({"workspaces": value}), human))
+        }
+        ("workspace", [action, project, task, options @ ..]) if action == "close" => {
+            let mut mode = CloseMode::Apply;
+            let mut history = HistoryPolicy::RequireIntegrated;
+            for flag in options {
+                match flag.as_str() {
+                    "--dry-run" if mode == CloseMode::Apply => mode = CloseMode::Preview,
+                    "--keep-unshared" if history == HistoryPolicy::RequireIntegrated => {
+                        history = HistoryPolicy::KeepUnsharedBranch
+                    }
+                    _ => {
+                        return Err(
+                            "use workspace close PROJECT TASK [--dry-run] [--keep-unshared]".into(),
+                        )
+                    }
+                }
+            }
+            let closed = service.close(&Id::parse(project)?, &Id::parse(task)?, mode, history)?;
+            let preview = closed.mode == CloseMode::Preview;
+            let verb = if preview { "would close" } else { "closed" };
+            let extra = match (preview, closed.discard_scratch) {
+                (true, true) => "; would discard owned scratch",
+                (false, true) => "; discarded owned scratch",
+                (_, false) => "",
+            };
+            let history = if closed.unshared_history {
+                "; task history only verified on retained local branch"
+            } else {
+                ""
+            };
+            Ok((
+                json!({
+                    "project": project, "task": task, "path": closed.path, "branch": closed.branch,
+                    "status": if preview { "ready" } else { "closed" },
+                    "dry_run": preview, "branch_kept": true, "discard_scratch": closed.discard_scratch,
+                    "unshared_history": closed.unshared_history
+                }),
+                format!(
+                    "{verb} {} at {} (branch kept){extra}{history}",
+                    closed.branch,
+                    closed.path.display()
+                ),
             ))
         }
         _ => Err("invalid project or workspace arguments; run sleek --help".into()),

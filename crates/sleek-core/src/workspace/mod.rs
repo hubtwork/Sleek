@@ -1,4 +1,4 @@
-//! Project registration and opening a managed Git workspace.
+//! Project registration and lifecycle of managed Git workspaces.
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -102,6 +102,44 @@ impl Project {
 pub struct Opened {
     pub path: PathBuf,
     pub branch: String,
+    pub scratch: Option<PathBuf>,
+}
+
+/// Whether a workspace close request may change disk and Git records.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CloseMode {
+    Preview,
+    Apply,
+}
+
+/// Explicit opt-in to the local task branch being the only retained copy.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HistoryPolicy {
+    RequireIntegrated,
+    KeepUnsharedBranch,
+}
+
+pub struct CloseSafety {
+    pub discard_scratch: bool,
+    pub unshared_history: bool,
+}
+
+pub struct Closed {
+    pub path: PathBuf,
+    pub branch: String,
+    pub mode: CloseMode,
+    /// Whether Sleek-owned scratch would be (or was) discarded.
+    pub discard_scratch: bool,
+    pub unshared_history: bool,
+}
+
+pub struct Listed {
+    pub project: Id,
+    pub task: Id,
+    pub path: PathBuf,
+    pub branch: Option<String>,
+    pub locked: bool,
+    pub prunable: bool,
 }
 
 pub trait ProjectRegistry {
@@ -112,7 +150,20 @@ pub trait ProjectRegistry {
 pub trait WorkspaceGit {
     /// Refresh the project's baseline and create a new worktree from it.
     /// Implementations must not create a worktree from a stale baseline.
-    fn open(&self, project: &Project, branch: &str, path: &Path) -> Result<(), String>;
+    fn open(&self, project: &Project, branch: &str, path: &Path)
+        -> Result<Option<PathBuf>, String>;
+    /// Report Git-native records under the expected managed project directory.
+    fn list(&self, project: &Project, path: &Path) -> Result<Vec<Listed>, String>;
+    /// Preview or perform a checked removal. Keep the branch and verify both
+    /// the Git record and directory are gone after Apply.
+    fn close(
+        &self,
+        project: &Project,
+        branch: &str,
+        path: &Path,
+        mode: CloseMode,
+        history: HistoryPolicy,
+    ) -> Result<CloseSafety, String>;
 }
 
 pub struct Workspace<R, G> {
@@ -139,16 +190,70 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
     }
 
     pub fn open(&self, project: &Id, task: &Id) -> Result<Opened, String> {
-        let registered = self
-            .projects()?
-            .into_iter()
-            .find(|p| p.id() == project)
-            .ok_or_else(|| format!("project '{}' is not registered", project.as_str()))?;
-        let path = self.worktrees.join(project.as_str()).join(task.as_str());
-        let branch = format!("sleek/{}", task.as_str());
-        self.git.open(&registered, &branch, &path)?;
-        Ok(Opened { path, branch })
+        let registered = self.registered(project)?;
+        let path = self.path(project, task);
+        let branch = task_branch(task);
+        let scratch = self.git.open(&registered, &branch, &path)?;
+        Ok(Opened {
+            path,
+            branch,
+            scratch,
+        })
     }
+
+    pub fn list(&self, project: Option<&Id>) -> Result<Vec<Listed>, String> {
+        let projects = if let Some(id) = project {
+            vec![self.registered(id)?]
+        } else {
+            self.projects()?
+        };
+        let mut workspaces = Vec::new();
+        for registered in projects {
+            workspaces.extend(
+                self.git
+                    .list(&registered, &self.worktrees.join(registered.id().as_str()))?,
+            );
+        }
+        workspaces.sort_by(|a, b| {
+            (a.project.as_str(), a.task.as_str()).cmp(&(b.project.as_str(), b.task.as_str()))
+        });
+        Ok(workspaces)
+    }
+
+    pub fn close(
+        &self,
+        project: &Id,
+        task: &Id,
+        mode: CloseMode,
+        history: HistoryPolicy,
+    ) -> Result<Closed, String> {
+        let registered = self.registered(project)?;
+        let path = self.path(project, task);
+        let branch = task_branch(task);
+        let safety = self.git.close(&registered, &branch, &path, mode, history)?;
+        Ok(Closed {
+            path,
+            branch,
+            mode,
+            discard_scratch: safety.discard_scratch,
+            unshared_history: safety.unshared_history,
+        })
+    }
+
+    fn registered(&self, project: &Id) -> Result<Project, String> {
+        self.projects()?
+            .into_iter()
+            .find(|registered| registered.id() == project)
+            .ok_or_else(|| format!("project '{}' is not registered", project.as_str()))
+    }
+
+    fn path(&self, project: &Id, task: &Id) -> PathBuf {
+        self.worktrees.join(project.as_str()).join(task.as_str())
+    }
+}
+
+fn task_branch(id: &Id) -> String {
+    format!("sleek/{}", id.as_str())
 }
 
 #[cfg(test)]

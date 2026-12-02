@@ -449,3 +449,229 @@ fn workspace_remote_follows_remote_default_and_refuses_stale_fallback() {
         .join("test-home/.sleek/sandbox/worktrees/remote/third")
         .exists());
 }
+
+fn register_fixture(fixture: &Project, source: &Path) {
+    json_success(fixture.run(&[
+        "project",
+        "add",
+        "demo",
+        "--description",
+        "Fixture",
+        "--local",
+        source.to_str().unwrap(),
+        "--branch",
+        "trunk",
+        "--json",
+    ]));
+}
+
+fn workspace_fixture(fixture: &Project, task: &str) -> (PathBuf, PathBuf) {
+    let opened = json_success(fixture.run(&["workspace", "open", "demo", task, "--json"]));
+    (
+        PathBuf::from(opened["path"].as_str().unwrap()),
+        PathBuf::from(opened["scratch"].as_str().unwrap()),
+    )
+}
+
+fn workspace_close_blocked(fixture: &Project, task: &str, error_text: &str) {
+    let output = fixture.run(&["workspace", "close", "demo", task, "--json"]);
+    assert!(!output.status.success());
+    let error: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let message = error["error"]["message"].as_str().unwrap();
+    assert!(message.contains(error_text), "{message}");
+}
+
+#[test]
+fn workspace_close_previews_then_removes_git_link_and_owned_scratch() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let (path, scratch) = workspace_fixture(&fixture, "draft-task");
+    let control = PathBuf::from(fixture_git(&path, &["rev-parse", "--absolute-git-dir"]));
+    fs::write(scratch.join("design-notes.md"), "disposable").unwrap();
+    fixture_git(&path, &["add", "."]);
+    assert!(fixture_git(&path, &["diff", "--cached", "--name-only"]).is_empty());
+    fs::write(source.join("tracked.txt"), "dirty source").unwrap();
+
+    let rows = json_success(fixture.run(&["workspace", "list", "--json"]));
+    assert_eq!(rows["workspaces"][0]["task"], "draft-task");
+    assert_eq!(rows["workspaces"][0]["branch"], "sleek/draft-task");
+    assert_eq!(rows["workspaces"][0]["locked"], false);
+    let preview = json_success(fixture.run(&[
+        "workspace",
+        "close",
+        "demo",
+        "draft-task",
+        "--dry-run",
+        "--json",
+    ]));
+    assert_eq!(preview["status"], "ready");
+    assert_eq!(preview["discard_scratch"], true);
+    assert!(scratch.join("design-notes.md").is_file());
+    assert!(control.is_dir());
+
+    let closed = json_success(fixture.run(&["workspace", "close", "demo", "draft-task", "--json"]));
+    assert_eq!(closed["status"], "closed");
+    assert_eq!(closed["branch_kept"], true);
+    assert!(!path.exists());
+    assert!(!control.exists());
+    let repo = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    assert_eq!(
+        fixture_git(&repo, &["branch", "--list", "sleek/draft-task"]),
+        "sleek/draft-task"
+    );
+    let empty = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+    assert_eq!(empty["workspaces"], serde_json::json!([]));
+    assert_eq!(text_at(&source.join("tracked.txt")), "dirty source");
+}
+
+#[test]
+fn workspace_close_protects_ignored_untracked_and_tracked_files() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::write(source.join(".gitignore"), "ignored-local-note.txt\n").unwrap();
+    fixture_git(&source, &["add", ".gitignore"]);
+    fixture_git(&source, &["commit", "-m", "ignore local note"]);
+    register_fixture(&fixture, &source);
+    let (path, scratch) = workspace_fixture(&fixture, "protected");
+    fs::write(
+        scratch.join("generated.txt"),
+        "disposable only on successful close",
+    )
+    .unwrap();
+    let control = PathBuf::from(fixture_git(&path, &["rev-parse", "--absolute-git-dir"]));
+    let user_note = path.join("ignored-local-note.txt");
+    fs::write(&user_note, "user note").unwrap();
+    assert!(fixture_git(&path, &["status", "--porcelain"]).is_empty());
+    workspace_close_blocked(&fixture, "protected", "ignored or untracked");
+    assert_eq!(text_at(&user_note), "user note");
+    assert!(control.is_dir() && path.join(".git").is_file() && scratch.is_dir());
+    fs::remove_file(user_note).unwrap();
+    fs::write(path.join("new.txt"), "untracked source").unwrap();
+    workspace_close_blocked(&fixture, "protected", "ignored or untracked");
+    fs::remove_file(path.join("new.txt")).unwrap();
+    fs::write(path.join("tracked.txt"), "work in progress").unwrap();
+    workspace_close_blocked(&fixture, "protected", "modified tracked files");
+    assert_eq!(text_at(&path.join("tracked.txt")), "work in progress");
+    assert!(control.is_dir() && path.join(".git").is_file() && scratch.is_dir());
+}
+
+#[test]
+fn workspace_close_protects_locked_worktrees_and_unshared_commits() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let (path, _) = workspace_fixture(&fixture, "lock-me");
+    let repo = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    fixture_git(&repo, &["worktree", "lock", path.to_str().unwrap()]);
+    let rows = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+    assert_eq!(rows["workspaces"][0]["locked"], true);
+    workspace_close_blocked(&fixture, "lock-me", "locked");
+    fixture_git(&repo, &["worktree", "unlock", path.to_str().unwrap()]);
+    let committed = fixture_commit(&path, "committed only in this task");
+    workspace_close_blocked(&fixture, "lock-me", "not reachable");
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), committed);
+    assert!(path.join(".git").is_file());
+
+    // Integrate without deleting the task branch; the next open refreshes the
+    // baseline from the registered local repository. No provider is involved.
+    fixture_git(&source, &["fetch", repo.to_str().unwrap(), "sleek/lock-me"]);
+    fixture_git(&source, &["merge", "--ff-only", "FETCH_HEAD"]);
+    workspace_fixture(&fixture, "refresh-baseline");
+    json_success(fixture.run(&["workspace", "close", "demo", "lock-me", "--json"]));
+    assert!(!path.exists());
+    assert_eq!(
+        fixture_git(&repo, &["rev-parse", "refs/heads/sleek/lock-me"]),
+        committed
+    );
+}
+
+#[test]
+fn workspace_uses_no_scratch_if_the_repository_owns_that_path() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::create_dir_all(source.join(".sleek/scratch")).unwrap();
+    fs::write(
+        source.join(".sleek/scratch/tracked.txt"),
+        "source deliverable",
+    )
+    .unwrap();
+    fixture_git(&source, &["add", ".sleek/scratch"]);
+    fixture_git(&source, &["commit", "-m", "project-owned scratch route"]);
+    register_fixture(&fixture, &source);
+    let opened = json_success(fixture.run(&["workspace", "open", "demo", "collision", "--json"]));
+    assert!(opened["scratch"].is_null());
+    let path = Path::new(opened["path"].as_str().unwrap());
+    assert!(!path.join(".sleek/scratch/.gitignore").exists());
+    assert_eq!(
+        text_at(&path.join(".sleek/scratch/tracked.txt")),
+        "source deliverable"
+    );
+    fs::write(path.join(".sleek/scratch/extra.txt"), "protected untracked").unwrap();
+    workspace_close_blocked(&fixture, "collision", "outside owned scratch");
+    assert!(path.join(".git").is_file());
+}
+
+#[test]
+fn workspace_close_refuses_a_task_path_linked_to_another_repository() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let (path, _) = workspace_fixture(&fixture, "wrong-link");
+    let git_link = path.join(".git");
+    fs::write(
+        &git_link,
+        format!("gitdir: {}\n", source.join(".git").display()),
+    )
+    .unwrap();
+    workspace_close_blocked(&fixture, "wrong-link", "outside its managed repository");
+    assert!(git_link.is_file());
+    assert_eq!(text_at(&source.join("tracked.txt")), "first");
+}
+
+#[test]
+fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let (path, _) = workspace_fixture(&fixture, "only-local");
+    let tip = fixture_commit(&path, "unshared");
+    let preview = json_success(fixture.run(&[
+        "workspace",
+        "close",
+        "demo",
+        "only-local",
+        "--keep-unshared",
+        "--dry-run",
+        "--json",
+    ]));
+    assert_eq!(preview["unshared_history"], true);
+    let outside = path.join("user-file.txt");
+    fs::write(&outside, "do not discard").unwrap();
+    let blocked = fixture.run(&[
+        "workspace",
+        "close",
+        "demo",
+        "only-local",
+        "--keep-unshared",
+    ]);
+    assert!(!blocked.status.success());
+    assert_eq!(text_at(&outside), "do not discard");
+    assert!(path.join(".git").is_file());
+    fs::remove_file(outside).unwrap();
+    let closed = json_success(fixture.run(&[
+        "workspace",
+        "close",
+        "demo",
+        "only-local",
+        "--keep-unshared",
+        "--json",
+    ]));
+    assert_eq!(closed["unshared_history"], true);
+    assert!(!path.exists());
+    let repo = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    assert_eq!(
+        fixture_git(&repo, &["rev-parse", "refs/heads/sleek/only-local"]),
+        tip
+    );
+}

@@ -152,3 +152,13 @@ is checked out. Remote projects re-read the default branch on each open.
 A failed refresh never opens a stale workspace. The original checkout and
 existing task branches are left alone. Worktrees are not an OS security boundary
 and Sleek does not clean them up automatically.
+
+The next workspace lifecycle adds explicit discovery and cleanup:
+
+```sh
+sleek workspace list demo --json
+sleek workspace close demo task-id --dry-run --json
+sleek workspace close demo task-id --json   # only when you intend to discard task scratch
+```
+
+Stage deliverables, not scratch. See [workspace safety and recovery](docs/workspaces.md).
