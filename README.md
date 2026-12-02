@@ -126,7 +126,7 @@ in `LICENSE` is authoritative.
 
 ## Managed coding workspaces
 
-The unreleased workspace feature requires Git, but not GitHub CLI. Register a
+Managed workspaces are available in Sleek v0.2.0 and require Git, but not GitHub CLI. Register a
 project once, then ask an attached coding agent to work on it by name:
 
 ```sh
