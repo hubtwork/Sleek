@@ -99,6 +99,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]
@@ -149,6 +150,7 @@ dependencies = [
 name = "sleek"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "sleek-adapters",
  "sleek-core",
 ]
@@ -157,8 +159,10 @@ dependencies = [
 name = "sleek-adapters"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "sleek-core",
+ "toml",
 ]
 
 [[package]]
@@ -177,6 +181,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "toml"
+version = "0.5.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4f7f0dd8d50a853a531c426359045b1998f04219d88799810762cd4ad314234"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

@@ -123,3 +123,32 @@ Read the [contribution guide](CONTRIBUTING.md) before opening a PR, and use the
 
 Sleek is licensed under the [MIT License](LICENSE). The English license text
 in `LICENSE` is authoritative.
+
+## Managed coding workspaces
+
+The unreleased workspace feature requires Git, but not GitHub CLI. Register a
+project once, then ask an attached coding agent to work on it by name:
+
+```sh
+sleek project add demo --description "Demo app" --local /absolute/path/to/demo --branch main
+# Or use the remote's current default branch:
+sleek project add upstream --description "Upstream app" --remote https://example.org/team/app.git
+sleek project list --json
+```
+
+Run `sleek setup --apply` for new host profiles or `sleek sync` for existing
+attachments. The shared bootstrap tells agents how to read the bundled
+`sleek workspace skill`; the skill calls
+`sleek workspace open <project-id> <task-id> --json` and uses the returned path.
+This does not guarantee that a particular host or model follows the instruction.
+Register only trusted Git sources. Remote authentication uses existing Git
+configuration; do not put credentials in URLs.
+
+Sleek stores project descriptions and sources in `~/.sleek/sandbox/projects.toml`,
+an isolated bare reference repository per project under `sandbox/projects/`,
+and task checkouts under `sandbox/worktrees/<project-id>/<task-id>/`. Local
+projects use the configured branch's committed HEAD, regardless of which branch
+is checked out. Remote projects re-read the default branch on each open.
+A failed refresh never opens a stale workspace. The original checkout and
+existing task branches are left alone. Worktrees are not an OS security boundary
+and Sleek does not clean them up automatically.
