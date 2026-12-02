@@ -1,4 +1,9 @@
 //! Project registration and lifecycle of managed Git workspaces.
+mod github;
+mod inspection;
+
+pub use github::{GitHubRead, GitHubRepository, GitHubTarget};
+pub use inspection::{Inspected, ProjectRead, SearchMatch, SearchResults};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -41,6 +46,7 @@ pub struct Project {
     id: Id,
     description: String,
     source: Source,
+    github: Option<GitHubTarget>,
 }
 
 impl Project {
@@ -85,7 +91,17 @@ impl Project {
             id,
             description,
             source,
+            github: None,
         })
+    }
+
+    pub fn with_github(mut self, github: Option<GitHubTarget>) -> Self {
+        self.github = github;
+        self
+    }
+
+    pub fn github_target(&self) -> Option<&GitHubTarget> {
+        self.github.as_ref()
     }
 
     pub fn id(&self) -> &Id {

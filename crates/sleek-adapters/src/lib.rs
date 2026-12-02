@@ -136,7 +136,7 @@ impl Agent {
         }
 
         let pointer = format!(
-            "Before planning or editing, read the Sleek workflow at `{path}` and follow it. Use more specific repository instructions when they conflict. For a coding change in a registered Sleek project, or a request to list, preview, or close Sleek workspaces, run `sleek workspace skill` before taking action. Do not open a worktree for ordinary read-only repository questions."
+            "Before planning or editing, read the Sleek workflow at `{path}` and follow it. Use more specific repository instructions when they conflict. For a registered project code question or coding change, or a request to list, preview, or close Sleek workspaces, run `sleek workspace skill` before taking action. Read-only questions about registered project code use a pinned inspection; do not open a worktree. For ordinary read-only repository questions outside Sleek, follow the repository instructions."
         );
         // Documented @paths are native in Claude/Gemini. Do not use an import
         // when tokenization is uncertain; the explicit read instruction remains.
@@ -407,4 +407,6 @@ mod tests {
     }
 }
 
+mod github;
 pub mod workspace;
+pub use github::GhRepository;

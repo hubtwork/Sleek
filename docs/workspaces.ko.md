@@ -6,6 +6,8 @@ Sleek은 작업마다 별도의 Git 워크트리를 엽니다. 프로세스 권�
 신뢰하지 않는 코드를 가두는 기능이 아니며, 원래 체크아웃에 권한을 부여하지
 않습니다. 신뢰하는 저장소만 등록하세요.
 
+코드를 확인하기만 할 때는 워크트리를 열지 말고 [등록 프로젝트 조회](project-inspection.ko.md)를 사용하세요.
+
 1. 프로젝트를 한 번 등록한 다음 `sleek workspace open PROJECT TASK --json`으로
    엽니다. 반환된 `path`에서 수정하고 테스트합니다.
 2. `sleek workspace list [PROJECT] --json`으로 찾습니다. 디렉터리를 훑어

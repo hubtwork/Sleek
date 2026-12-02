@@ -21,6 +21,11 @@ Usage:
   sleek project add <id> --description <text> --local <absolute-path> --branch <branch> [--json]
   sleek project add <id> --description <text> --remote <url> [--json]
   sleek project list [--json]
+  sleek project inspect <project-id> [--json]
+  sleek project read <project-id> <commit> <repo-relative-path> [--json]
+  sleek project search <project-id> <commit> <literal> [--limit N] [--json]
+  sleek project github <project-id> [--json]
+  Add optional --github-host <hostname> --github-repo <owner/repo> to project add.
   sleek workspace open <project-id> <task-id> [--json]
   sleek workspace list [<project-id>] [--json]
   sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]

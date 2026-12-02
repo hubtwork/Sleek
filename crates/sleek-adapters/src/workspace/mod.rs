@@ -1,5 +1,6 @@
 mod git;
 mod lifecycle;
+mod read;
 mod registry;
 
 pub use git::GitWorktrees;

@@ -160,7 +160,10 @@ A failed refresh never opens a stale workspace. The original checkout and
 existing task branches are left alone. Worktrees are not an OS security boundary
 and Sleek does not clean them up automatically.
 
-The next workspace lifecycle adds explicit discovery and cleanup:
+To inspect committed code without opening a worktree, see [registered project inspection](docs/project-inspection.md)
+for commit-pinned search and read, and how to declare an optional GitHub API target.
+
+Discover and clean up managed workspaces explicitly:
 
 ```sh
 sleek workspace list demo --json

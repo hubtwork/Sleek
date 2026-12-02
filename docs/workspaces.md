@@ -6,6 +6,8 @@ Sleek opens a task on an isolated Git worktree. It does not sandbox processes,
 contain untrusted code, or grant permissions on the original checkout.
 Only register repositories you trust.
 
+For a read-only repository question, use [registered project inspection](project-inspection.md) instead of opening a worktree.
+
 1. Register a project once. Use `sleek workspace open PROJECT TASK --json`.
    Use the returned `path` for edits and tests.
 2. Discover checkouts with `sleek workspace list [PROJECT] --json`. This is a

@@ -224,9 +224,6 @@ fn layout(home: &Path, project: &Project) -> Result<Option<(PathBuf, PathBuf)>, 
     if !existing_dir(&projects)? || !existing_dir(&repo)? {
         return Ok(None);
     }
-    if !existing_dir(&worktrees)? || !existing_dir(&directory)? {
-        return Err("managed Git repository exists but its worktree root is missing".into());
-    }
     for name in ["config", "HEAD"] {
         if !fs::symlink_metadata(repo.join(name))
             .map_err(|err| at(&repo.join(name), err))?
@@ -237,6 +234,14 @@ fn layout(home: &Path, project: &Project) -> Result<Option<(PathBuf, PathBuf)>, 
     }
     if !existing_dir(&repo.join("objects"))? || !existing_dir(&repo.join("refs"))? {
         return Err("managed Git repository has unexpected objects or refs paths".into());
+    }
+    if !existing_dir(&worktrees)? || !existing_dir(&directory)? {
+        // An inspection initializes the bare repository without creating any
+        // worktrees. Missing roots are still an error if Git knows a checkout.
+        if records(&repo)?.iter().all(|record| record.bare) {
+            return Ok(None);
+        }
+        return Err("managed Git repository exists but its worktree root is missing".into());
     }
     Ok(Some((repo, directory)))
 }

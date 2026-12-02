@@ -1,6 +1,9 @@
 use serde_json::{json, Value};
 use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
-use sleek_core::workspace::{CloseMode, HistoryPolicy, Id, Project, Source, Workspace};
+use sleek_adapters::GhRepository;
+use sleek_core::workspace::{
+    CloseMode, GitHubTarget, HistoryPolicy, Id, Project, Source, Workspace,
+};
 
 const SKILL: &str = include_str!("../skills/workspace/SKILL.md");
 
@@ -52,9 +55,12 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
             let value = projects
                 .iter()
                 .map(|p| {
-                    json!({
-                        "id": p.id().as_str(), "description": p.description()
-                    })
+                    let mut row = json!({"id": p.id().as_str(), "description": p.description()});
+                    if let Some(target) = p.github_target() {
+                        row["github"] =
+                            json!({"host": target.hostname(), "repo": target.repository()});
+                    }
+                    row
                 })
                 .collect::<Vec<_>>();
             let human = if projects.is_empty() {
@@ -71,19 +77,113 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
         ("project", [action, id, desc, description, kind, location, rest @ ..])
             if action == "add" && desc == "--description" =>
         {
-            let source = match (kind.as_str(), rest) {
-                ("--local", [flag, branch]) if flag == "--branch" => Source::Local {
-                    path: location.into(),
-                    branch: branch.clone(),
-                },
-                ("--remote", []) => Source::Remote {
-                    url: location.clone(),
-                },
+            let (source, extra) = match (kind.as_str(), rest) {
+                ("--local", [flag, branch, extra @ ..]) if flag == "--branch" => (
+                    Source::Local {
+                        path: location.into(),
+                        branch: branch.clone(),
+                    },
+                    extra,
+                ),
+                ("--remote", extra) => (
+                    Source::Remote {
+                        url: location.clone(),
+                    },
+                    extra,
+                ),
                 _ => return Err("use --local PATH --branch BRANCH or --remote URL".into()),
             };
-            let project = Project::new(Id::parse(id)?, description.clone(), source)?;
+            let github = match extra {
+                [] => None,
+                [flag1, host, flag2, repo]
+                    if flag1 == "--github-host" && flag2 == "--github-repo" =>
+                {
+                    Some(GitHubTarget::parse(host, repo)?)
+                }
+                [flag1, repo, flag2, host]
+                    if flag1 == "--github-repo" && flag2 == "--github-host" =>
+                {
+                    Some(GitHubTarget::parse(host, repo)?)
+                }
+                _ => {
+                    return Err(
+                        "declare --github-host HOST and --github-repo OWNER/REPO together".into(),
+                    )
+                }
+            };
+            let project =
+                Project::new(Id::parse(id)?, description.clone(), source)?.with_github(github);
             service.register(&project)?;
             Ok((json!({"id": id}), format!("registered {id}")))
+        }
+        ("project", [action, project]) if action == "inspect" => {
+            let snapshot = service.inspect(&Id::parse(project)?)?;
+            Ok((
+                json!({"project":project, "commit":snapshot.commit, "baseline":snapshot.baseline}),
+                format!("{project}\t{}\t{}", snapshot.commit, snapshot.baseline),
+            ))
+        }
+        ("project", [action, project, commit, path]) if action == "read" => {
+            let text = service.read(&Id::parse(project)?, commit, path)?;
+            Ok((
+                json!({"project":project, "commit":commit, "path":path, "text":text}),
+                display_text(&text, true),
+            ))
+        }
+        ("project", [action, project, commit, literal, flags @ ..]) if action == "search" => {
+            let limit = match flags {
+                [] => 30,
+                [flag, limit] if flag == "--limit" => {
+                    limit.parse().map_err(|_| "search limit must be 1–100")?
+                }
+                _ => return Err("use project search PROJECT COMMIT LITERAL [--limit N]".into()),
+            };
+            let results = service.search(&Id::parse(project)?, commit, literal, limit)?;
+            let matches = results
+                .matches
+                .iter()
+                .map(|line| {
+                    json!({
+                        "path":line.path, "line":line.line, "text":line.text
+                    })
+                })
+                .collect::<Vec<_>>();
+            let mut human = results
+                .matches
+                .iter()
+                .map(|hit| {
+                    format!(
+                        "{}:{}:{}",
+                        display_text(&hit.path, false),
+                        hit.line,
+                        display_text(&hit.text, false)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            if human.is_empty() {
+                human.push_str("no literal matches");
+            }
+            if results.truncated {
+                human.push_str("\n(output truncated)");
+            }
+            Ok((
+                json!({"project":project, "commit":commit, "matches":matches, "truncated":results.truncated}),
+                human,
+            ))
+        }
+        ("project", [action, project]) if action == "github" => {
+            let (target, metadata) = service.github(&Id::parse(project)?, &GhRepository)?;
+            Ok((
+                json!({"project":project, "host":target.hostname(), "repo":metadata.full_name,
+                    "default_branch":metadata.default_branch, "private":metadata.private}),
+                format!(
+                    "{} {} (default branch {})",
+                    target.hostname(),
+                    metadata.full_name,
+                    metadata.default_branch
+                ),
+            ))
         }
         ("workspace", [action, project, task]) if action == "open" => {
             let opened = service.open(&Id::parse(project)?, &Id::parse(task)?)?;
@@ -165,4 +265,17 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
         }
         _ => Err("invalid project or workspace arguments; run sleek --help".into()),
     }
+}
+
+// Keep exact bytes in JSON; do not let tracked content issue terminal escapes.
+fn display_text(value: &str, multiline: bool) -> String {
+    let mut display = String::with_capacity(value.len());
+    for c in value.chars() {
+        if c.is_control() && !(multiline && matches!(c, '\n' | '\t')) {
+            display.extend(c.escape_default());
+        } else {
+            display.push(c);
+        }
+    }
+    display
 }
