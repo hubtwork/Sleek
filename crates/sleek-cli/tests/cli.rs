@@ -888,6 +888,9 @@ fn project_github_targets_declared_host_only_when_requested() {
     fs::write(
         &gh,
         br#"#!/bin/sh
+if [ "${GH_TOKEN+x}${GITHUB_TOKEN+x}${GH_ENTERPRISE_TOKEN+x}${GITHUB_ENTERPRISE_TOKEN+x}${GH_HOST+x}${GH_REPO+x}" != "" ]; then
+  exit 101
+fi
 printf '%s\n' "$@" > "$SLEEK_TEST_GH_ARGS"
 printf '%s\n' '{"id":42,"full_name":"Org/Repo","default_branch":"main","private":true,"html_url":"https://github.example.org/Org/Repo"}'
 "#,
@@ -904,6 +907,12 @@ printf '%s\n' '{"id":42,"full_name":"Org/Repo","default_branch":"main","private"
             .command()
             .env("PATH", &search_path)
             .env("SLEEK_TEST_GH_ARGS", &args_file)
+            .env("GH_HOST", "unrelated.example.org")
+            .env("GH_REPO", "Unrelated/Repo")
+            .env("GH_TOKEN", "synthetic-token-a")
+            .env("GITHUB_TOKEN", "synthetic-token-b")
+            .env("GH_ENTERPRISE_TOKEN", "synthetic-token-c")
+            .env("GITHUB_ENTERPRISE_TOKEN", "synthetic-token-d")
             .args(args)
             .output()
             .unwrap()

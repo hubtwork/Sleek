@@ -49,4 +49,7 @@ sleek project github upstream --json
 Supply both GitHub fields or neither. Only the explicit GitHub command
 requires a configured GitHub CLI and queries the declared host/repository.
 Sleek does not store or manage GitHub credentials; use existing `gh`
-authentication for that host. Do not include credentials in registry fields.
+authentication stored for that host. This interactive command does not inherit
+`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, or
+`GITHUB_ENTERPRISE_TOKEN`, which can override the selected host account.
+Do not include credentials in registry fields.

@@ -48,3 +48,7 @@ sleek project github upstream --json
 실행할 때만 해당 호스트/저장소를 조회하며 그 호스트에 인증된 GitHub CLI가
 필요합니다. Sleek은 GitHub 자격 증명을 저장하거나 관리하지 않습니다. 등록
 정보에는 자격 증명을 넣지 마세요.
+
+이 대화형 명령은 해당 호스트에 저장된 `gh` 인증을 사용합니다.
+호스트별 인증을 덮어쓸 수 있는 `GH_TOKEN`, `GITHUB_TOKEN`,
+`GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` 환경 변수는 넘기지 않습니다.

@@ -22,6 +22,13 @@ impl GitHubRead for GhRepository {
             .env("GH_NO_UPDATE_NOTIFIER", "1")
             .env_remove("GH_DEBUG")
             .env_remove("GH_REPO")
+            .env_remove("GH_HOST")
+            // Host-independent env tokens override gh's stored host account.
+            // Do not let one be sent to a different registered Enterprise host.
+            .env_remove("GH_TOKEN")
+            .env_remove("GITHUB_TOKEN")
+            .env_remove("GH_ENTERPRISE_TOKEN")
+            .env_remove("GITHUB_ENTERPRISE_TOKEN")
             .stdin(Stdio::null())
             .output()
             .map_err(|_| "could not start gh; install GitHub CLI to use project github")?;
