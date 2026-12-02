@@ -2,12 +2,16 @@
 
 [한국어](README.ko.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sleek-mark-dark.svg">
+  <img src="docs/assets/sleek-mark-light.svg" alt="Sleek guide-rail mark" width="84" height="84">
+</picture>
+
 One repository workflow, native entry points for different coding agents.
 
-Sleek is a Rust CLI for keeping project instructions in sync across Codex and
-Claude Code, and Gemini CLI. It writes the entry points those agents expect
-and gives them a shared policy. It does not run agents or require a provider SDK, API key, or
-server.
+Sleek is a Rust CLI for sharing project instructions across Codex, Claude Code,
+and Gemini CLI. It writes the entry points each agent expects and points them to
+one policy. It does not run agents or require a provider SDK, API key, or server.
 
 ## Install
 
@@ -18,13 +22,15 @@ run `sleek setup` or `sleek init`. A standalone installation uses
 
 ### Homebrew (macOS and Linux)
 
-Install the published release using the fully qualified formula:
+Install the latest published release and preview which local agent profiles will change:
 
 ```sh
 brew install hubtwork/tap/sleek
 sleek setup --dry-run
-sleek setup --apply
 ```
+
+If the preview looks right, run `sleek setup --apply`. If no profiles are found,
+start an agent once and run the preview again.
 
 Homebrew only manages its binary. Attaching an agent is a separate, explicit
 action in your user session. Applying a plan never edits agent settings or
@@ -32,7 +38,8 @@ changes their permissions.
 
 ### Prebuilt binaries
 
-From the [GitHub releases](https://github.com/hubtwork/Sleek/releases), download the archive for your operating system and architecture. Compare the
+Download the archive for your operating system and architecture from
+[GitHub Releases](https://github.com/hubtwork/Sleek/releases). Compare the
 archive's SHA-256 digest with its entry in the release's `SHA256SUMS` file
 (for example, use `shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on
 Linux, or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell). Extract the
