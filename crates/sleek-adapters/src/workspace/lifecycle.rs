@@ -3,9 +3,9 @@ use super::git::{bare, git, run};
 use super::{at, existing_dir, sandbox, Lock};
 use sleek_core::workspace::{CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project};
 use std::ffi::OsString;
-use std::{fs, io};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::{fs, io};
 
 struct GitRecord {
     path: PathBuf,
