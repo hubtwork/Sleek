@@ -172,3 +172,5 @@ sleek workspace close demo task-id --json
 ```
 
 See [workspace safety and recovery](docs/workspaces.md).
+
+Sleek also records its own operation outcomes locally. See [local observability](docs/observability.md) for the commands, privacy boundary, and opt-out.

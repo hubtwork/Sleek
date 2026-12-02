@@ -1,7 +1,9 @@
 //! Verify local Git ownership before listing or removing a task worktree.
 use super::git::{bare, git, run};
 use super::{at, existing_dir, sandbox, Lock};
-use sleek_core::workspace::{CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project};
+use sleek_core::workspace::{
+    CloseBlocker, CloseError, CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project,
+};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -58,11 +60,18 @@ pub(super) fn close(
     path: &Path,
     mode: CloseMode,
     history: HistoryPolicy,
-) -> Result<CloseSafety, String> {
-    let (repo, directory) =
-        layout(home, project)?.ok_or("no managed workspaces for this project")?;
+) -> Result<CloseSafety, CloseError> {
+    let (repo, directory) = layout(home, project)?.ok_or_else(|| {
+        CloseError::blocked(
+            CloseBlocker::MissingWorktree,
+            "no managed workspaces for this project",
+        )
+    })?;
     if path.parent() != Some(directory.as_path()) {
-        return Err("workspace path is outside the managed project directory".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::UnsafeWorktree,
+            "workspace path is outside the managed project directory",
+        ));
     }
 
     // A dry run must not even create a lock. The applying path independently
@@ -77,7 +86,7 @@ pub(super) fn close(
     };
     let safety = verify_close(&repo, path, branch)?;
     if safety.unshared_history && history == HistoryPolicy::RequireIntegrated {
-        return Err("task has commits not reachable from the last fetched baseline; integrate and refresh, or explicitly acknowledge retaining the local task branch with --keep-unshared".into());
+        return Err(CloseError::blocked(CloseBlocker::UnsharedCommits, "task has commits not reachable from the last fetched baseline; integrate and refresh, or explicitly acknowledge retaining the local task branch with --keep-unshared"));
     }
     if mode == CloseMode::Preview {
         return Ok(safety);
@@ -99,9 +108,12 @@ pub(super) fn close(
     Ok(safety)
 }
 
-fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, String> {
+fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, CloseError> {
     if !existing_dir(path)? {
-        return Err("task directory is missing; do not prune or recreate it automatically".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::MissingWorktree,
+            "task directory is missing; do not prune or recreate it automatically",
+        ));
     }
     let canonical = path.canonicalize().map_err(|err| at(path, err))?;
     let cwd =
@@ -111,30 +123,46 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, S
         .map_err(|err| at(&cwd, err))?
         .starts_with(&canonical)
     {
-        return Err("leave the task directory before closing it".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::InsideWorktree,
+            "leave the task directory before closing it",
+        ));
     }
 
     let found = records(repo)?;
     let mut matching = found
         .iter()
         .filter(|record| !record.bare && same_path(&record.path, path));
-    let record = matching
-        .next()
-        .ok_or("task is not a registered managed Git worktree")?;
+    let record = matching.next().ok_or_else(|| {
+        CloseError::blocked(
+            CloseBlocker::UnsafeWorktree,
+            "task is not a registered managed Git worktree",
+        )
+    })?;
     if matching.next().is_some() || record.branch.as_deref() != Some(branch) {
-        return Err("worktree registration is ambiguous or uses a different task branch".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::UnsafeWorktree,
+            "worktree registration is ambiguous or uses a different task branch",
+        ));
     }
     if record.locked || record.prunable {
-        return Err("cannot close a locked or prunable Git worktree".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::LockedWorktree,
+            "cannot close a locked or prunable Git worktree",
+        ));
     }
-    let control = gitdir(repo, path)?;
+    let control = gitdir(repo, path)
+        .map_err(|message| CloseError::blocked(CloseBlocker::UnsafeWorktree, message))?;
     let branch_ref = format!("refs/heads/{branch}");
     let checkout_ref = run(
         configure(git(path)).args(["symbolic-ref", "-q", "HEAD"]),
         "verify the checked-out task branch",
     )?;
     if git_line(&checkout_ref)? != branch_ref {
-        return Err("worktree HEAD no longer points to the expected task branch".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::UnsafeWorktree,
+            "worktree HEAD no longer points to the expected task branch",
+        ));
     }
     for indicator in [
         "MERGE_HEAD",
@@ -146,7 +174,10 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, S
         "BISECT_START",
     ] {
         if present(&control.join(indicator))? {
-            return Err("finish the active Git operation before closing this workspace".into());
+            return Err(CloseError::blocked(
+                CloseBlocker::ActiveGitOperation,
+                "finish the active Git operation before closing this workspace",
+            ));
         }
     }
 
@@ -161,7 +192,10 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, S
         "inspect tracked files",
     )?;
     if !status.is_empty() {
-        return Err("workspace contains staged or modified tracked files".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::TrackedChanges,
+            "workspace contains staged or modified tracked files",
+        ));
     }
     let index = run(
         configure(git(path)).args(["ls-files", "-v", "--stage", "-z"]),
@@ -172,9 +206,10 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, S
             || line.first() == Some(&b'S')
             || line.get(2..9) == Some(b"160000 ")
     }) {
-        return Err(
-            "cannot close an index with submodules, sparse paths, or assume-unchanged flags".into(),
-        );
+        return Err(CloseError::blocked(
+            CloseBlocker::UnsupportedIndex,
+            "cannot close an index with submodules, sparse paths, or assume-unchanged flags",
+        ));
     }
 
     let untracked = run(
@@ -184,9 +219,12 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, S
         "inspect ignored and untracked files",
     )?;
     if let Some(name) = entries(&untracked).next() {
-        return Err(format!(
-            "workspace contains an ignored or untracked path: {}",
-            String::from_utf8_lossy(name).escape_default()
+        return Err(CloseError::blocked(
+            CloseBlocker::LocalFiles,
+            format!(
+                "workspace contains an ignored or untracked path: {}",
+                String::from_utf8_lossy(name).escape_default()
+            ),
         ));
     }
 

@@ -1,7 +1,9 @@
 //! Project registration and lifecycle of managed Git workspaces.
+mod close_error;
 mod github;
 mod inspection;
 
+pub use close_error::{CloseBlocker, CloseError};
 pub use github::{GitHubRead, GitHubRepository, GitHubTarget};
 pub use inspection::{Inspected, ProjectRead, SearchMatch, SearchResults};
 use std::path::{Path, PathBuf};
@@ -174,7 +176,7 @@ pub trait WorkspaceGit {
         path: &Path,
         mode: CloseMode,
         history: HistoryPolicy,
-    ) -> Result<CloseSafety, String>;
+    ) -> Result<CloseSafety, CloseError>;
 }
 
 pub struct Workspace<R, G> {
@@ -233,7 +235,7 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
         task: &Id,
         mode: CloseMode,
         history: HistoryPolicy,
-    ) -> Result<Closed, String> {
+    ) -> Result<Closed, CloseError> {
         let registered = self.registered(project)?;
         let path = self.path(project, task);
         let branch = task_branch(task);

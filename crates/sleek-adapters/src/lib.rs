@@ -410,3 +410,5 @@ mod tests {
 mod github;
 pub mod workspace;
 pub use github::GhRepository;
+
+pub mod observability;

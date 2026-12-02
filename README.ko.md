@@ -170,3 +170,5 @@ sleek workspace close demo task-id --json
 ```
 
 자세한 내용은 [작업 공간 보호와 복구](docs/workspaces.ko.md)를 참고하세요.
+
+Sleek은 자체 작업 결과도 로컬에 기록합니다. 명령, 수집 범위, 끄는 방법은 [로컬 관측](docs/observability.ko.md)을 참고하세요.
