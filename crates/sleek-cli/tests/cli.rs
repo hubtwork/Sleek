@@ -465,12 +465,10 @@ fn register_fixture(fixture: &Project, source: &Path) {
     ]));
 }
 
-fn workspace_fixture(fixture: &Project, task: &str) -> (PathBuf, PathBuf) {
+fn workspace_fixture(fixture: &Project, task: &str) -> PathBuf {
     let opened = json_success(fixture.run(&["workspace", "open", "demo", task, "--json"]));
-    (
-        PathBuf::from(opened["path"].as_str().unwrap()),
-        PathBuf::from(opened["scratch"].as_str().unwrap()),
-    )
+    assert!(opened.get("scratch").is_none());
+    PathBuf::from(opened["path"].as_str().unwrap())
 }
 
 fn workspace_close_blocked(fixture: &Project, task: &str, error_text: &str) {
@@ -482,15 +480,13 @@ fn workspace_close_blocked(fixture: &Project, task: &str, error_text: &str) {
 }
 
 #[test]
-fn workspace_close_previews_then_removes_git_link_and_owned_scratch() {
+fn workspace_close_previews_then_removes_git_link_and_checkout() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
     register_fixture(&fixture, &source);
-    let (path, scratch) = workspace_fixture(&fixture, "draft-task");
+    let path = workspace_fixture(&fixture, "draft-task");
     let control = PathBuf::from(fixture_git(&path, &["rev-parse", "--absolute-git-dir"]));
-    fs::write(scratch.join("design-notes.md"), "disposable").unwrap();
-    fixture_git(&path, &["add", "."]);
-    assert!(fixture_git(&path, &["diff", "--cached", "--name-only"]).is_empty());
+    assert!(!path.join(".sleek").exists());
     fs::write(source.join("tracked.txt"), "dirty source").unwrap();
 
     let rows = json_success(fixture.run(&["workspace", "list", "--json"]));
@@ -506,8 +502,8 @@ fn workspace_close_previews_then_removes_git_link_and_owned_scratch() {
         "--json",
     ]));
     assert_eq!(preview["status"], "ready");
-    assert_eq!(preview["discard_scratch"], true);
-    assert!(scratch.join("design-notes.md").is_file());
+    assert_eq!(text_at(&path.join("tracked.txt")), "first");
+    assert!(path.join(".git").is_file());
     assert!(control.is_dir());
 
     let closed = json_success(fixture.run(&["workspace", "close", "demo", "draft-task", "--json"]));
@@ -533,19 +529,14 @@ fn workspace_close_protects_ignored_untracked_and_tracked_files() {
     fixture_git(&source, &["add", ".gitignore"]);
     fixture_git(&source, &["commit", "-m", "ignore local note"]);
     register_fixture(&fixture, &source);
-    let (path, scratch) = workspace_fixture(&fixture, "protected");
-    fs::write(
-        scratch.join("generated.txt"),
-        "disposable only on successful close",
-    )
-    .unwrap();
+    let path = workspace_fixture(&fixture, "protected");
     let control = PathBuf::from(fixture_git(&path, &["rev-parse", "--absolute-git-dir"]));
     let user_note = path.join("ignored-local-note.txt");
     fs::write(&user_note, "user note").unwrap();
     assert!(fixture_git(&path, &["status", "--porcelain"]).is_empty());
     workspace_close_blocked(&fixture, "protected", "ignored or untracked");
     assert_eq!(text_at(&user_note), "user note");
-    assert!(control.is_dir() && path.join(".git").is_file() && scratch.is_dir());
+    assert!(control.is_dir() && path.join(".git").is_file());
     fs::remove_file(user_note).unwrap();
     fs::write(path.join("new.txt"), "untracked source").unwrap();
     workspace_close_blocked(&fixture, "protected", "ignored or untracked");
@@ -553,7 +544,7 @@ fn workspace_close_protects_ignored_untracked_and_tracked_files() {
     fs::write(path.join("tracked.txt"), "work in progress").unwrap();
     workspace_close_blocked(&fixture, "protected", "modified tracked files");
     assert_eq!(text_at(&path.join("tracked.txt")), "work in progress");
-    assert!(control.is_dir() && path.join(".git").is_file() && scratch.is_dir());
+    assert!(control.is_dir() && path.join(".git").is_file());
 }
 
 #[test]
@@ -561,7 +552,7 @@ fn workspace_close_protects_locked_worktrees_and_unshared_commits() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
     register_fixture(&fixture, &source);
-    let (path, _) = workspace_fixture(&fixture, "lock-me");
+    let path = workspace_fixture(&fixture, "lock-me");
     let repo = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
     fixture_git(&repo, &["worktree", "lock", path.to_str().unwrap()]);
     let rows = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
@@ -587,7 +578,7 @@ fn workspace_close_protects_locked_worktrees_and_unshared_commits() {
 }
 
 #[test]
-fn workspace_uses_no_scratch_if_the_repository_owns_that_path() {
+fn workspace_preserves_untracked_files_under_project_defined_paths() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
     fs::create_dir_all(source.join(".sleek/scratch")).unwrap();
@@ -600,7 +591,7 @@ fn workspace_uses_no_scratch_if_the_repository_owns_that_path() {
     fixture_git(&source, &["commit", "-m", "project-owned scratch route"]);
     register_fixture(&fixture, &source);
     let opened = json_success(fixture.run(&["workspace", "open", "demo", "collision", "--json"]));
-    assert!(opened["scratch"].is_null());
+    assert!(opened.get("scratch").is_none());
     let path = Path::new(opened["path"].as_str().unwrap());
     assert!(!path.join(".sleek/scratch/.gitignore").exists());
     assert_eq!(
@@ -608,7 +599,7 @@ fn workspace_uses_no_scratch_if_the_repository_owns_that_path() {
         "source deliverable"
     );
     fs::write(path.join(".sleek/scratch/extra.txt"), "protected untracked").unwrap();
-    workspace_close_blocked(&fixture, "collision", "outside owned scratch");
+    workspace_close_blocked(&fixture, "collision", "ignored or untracked");
     assert!(path.join(".git").is_file());
 }
 
@@ -617,7 +608,7 @@ fn workspace_close_refuses_a_task_path_linked_to_another_repository() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
     register_fixture(&fixture, &source);
-    let (path, _) = workspace_fixture(&fixture, "wrong-link");
+    let path = workspace_fixture(&fixture, "wrong-link");
     let git_link = path.join(".git");
     fs::write(
         &git_link,
@@ -634,7 +625,7 @@ fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
     register_fixture(&fixture, &source);
-    let (path, _) = workspace_fixture(&fixture, "only-local");
+    let path = workspace_fixture(&fixture, "only-local");
     let tip = fixture_commit(&path, "unshared");
     let preview = json_success(fixture.run(&[
         "workspace",

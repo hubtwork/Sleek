@@ -155,7 +155,7 @@ sleek project list --json
 ```sh
 sleek workspace list demo --json
 sleek workspace close demo task-id --dry-run --json
-sleek workspace close demo task-id --json   # 작업 임시 파일을 버려도 될 때만
+sleek workspace close demo task-id --json
 ```
 
-임시 파일은 커밋하지 않도록 주의하세요. 자세한 내용은 [작업 공간 보호와 복구](docs/workspaces.ko.md)를 참고하세요.
+자세한 내용은 [작업 공간 보호와 복구](docs/workspaces.ko.md)를 참고하세요.

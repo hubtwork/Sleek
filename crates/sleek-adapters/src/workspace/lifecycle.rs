@@ -3,14 +3,9 @@ use super::git::{bare, git, run};
 use super::{at, existing_dir, sandbox, Lock};
 use sleek_core::workspace::{CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project};
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::{fs, io};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-const SCRATCH: &str = ".sleek/scratch";
-const OWNER: &str = "sleek-scratch-owner";
-const OWNER_VERSION: &str = "sleek scratch v1\n";
 
 struct GitRecord {
     path: PathBuf,
@@ -18,28 +13,6 @@ struct GitRecord {
     locked: bool,
     prunable: bool,
     bare: bool,
-}
-
-pub(super) fn initialize_scratch(repo: &Path, path: &Path) -> Result<Option<PathBuf>, String> {
-    let control = gitdir(repo, path)?;
-    if tracked_scratch(path)? {
-        return Ok(None);
-    }
-
-    let parent = path.join(".sleek");
-    let scratch = path.join(SCRATCH);
-    // A project-owned non-directory/symlink or an existing scratch path is
-    // a collision, not an invitation to take ownership.
-    if matches!(fs::symlink_metadata(&parent), Ok(meta) if !meta.is_dir()) || present(&scratch)? {
-        return Ok(None);
-    }
-    fs::create_dir_all(&parent).map_err(|err| at(&parent, err))?;
-    fs::create_dir(&scratch).map_err(|err| at(&scratch, err))?;
-    // This self-ignored file applies only inside this worktree's scratch
-    // directory. It never changes a repo's tracked rules or shared excludes.
-    create_file(&scratch.join(".gitignore"), "*\n")?;
-    create_file(&control.join(OWNER), OWNER_VERSION)?;
-    Ok(Some(scratch))
 }
 
 pub(super) fn list(
@@ -204,42 +177,17 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, S
         );
     }
 
-    let scratch = path.join(SCRATCH);
-    let scratch_exists = present(&scratch)?;
-    let tracked_collision = scratch_exists && tracked_scratch(path)?;
-    if scratch_exists
-        && !tracked_collision
-        && (!existing_dir(&path.join(".sleek"))? || !existing_dir(&scratch)?)
-    {
-        return Err("scratch route is not a real directory".into());
-    }
-    let marker = control.join(OWNER);
-    let owns_scratch = present(&marker)?;
-    if owns_scratch
-        && (!fs::symlink_metadata(&marker)
-            .map_err(|err| at(&marker, err))?
-            .is_file()
-            || fs::read(&marker).map_err(|err| at(&marker, err))? != OWNER_VERSION.as_bytes())
-    {
-        return Err("scratch ownership marker is invalid".into());
-    }
-    let discard_scratch = scratch_exists && owns_scratch && !tracked_collision;
-    if discard_scratch {
-        scan_scratch(&scratch)?;
-    }
     let untracked = run(
         // Deliberately omit all exclude options: Git remove can otherwise
         // silently discard ignored files, e.g. a user's .env or local notes.
         configure(git(path)).args(["ls-files", "--others", "-z"]),
         "inspect ignored and untracked files",
     )?;
-    for name in entries(&untracked) {
-        if !discard_scratch || !name.starts_with(b".sleek/scratch/") {
-            return Err(format!(
-                "workspace contains an ignored or untracked path outside owned scratch: {}",
-                String::from_utf8_lossy(name).escape_default()
-            ));
-        }
+    if let Some(name) = entries(&untracked).next() {
+        return Err(format!(
+            "workspace contains an ignored or untracked path: {}",
+            String::from_utf8_lossy(name).escape_default()
+        ));
     }
 
     let mut ancestry = configure(bare(repo));
@@ -261,10 +209,7 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, S
             )
         }
     };
-    Ok(CloseSafety {
-        discard_scratch,
-        unshared_history,
-    })
+    Ok(CloseSafety { unshared_history })
 }
 
 fn layout(home: &Path, project: &Project) -> Result<Option<(PathBuf, PathBuf)>, String> {
@@ -391,39 +336,6 @@ fn git_line(bytes: &[u8]) -> Result<&str, String> {
     Ok(line)
 }
 
-fn tracked_scratch(path: &Path) -> Result<bool, String> {
-    let index = run(
-        configure(git(path)).args(["ls-files", "-z"]),
-        "check project-owned scratch paths",
-    )?;
-    let collision = entries(&index).any(|name| {
-        let name = name.to_ascii_lowercase();
-        name == b".sleek" || name == b".sleek/scratch" || name.starts_with(b".sleek/scratch/")
-    });
-    Ok(collision)
-}
-
-fn scan_scratch(path: &Path) -> Result<(), String> {
-    let mut pending = vec![path.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        for entry in fs::read_dir(&dir).map_err(|err| at(&dir, err))? {
-            let entry = entry.map_err(|err| at(&dir, err))?;
-            if entry.file_name().eq_ignore_ascii_case(".git") {
-                return Err(
-                    "scratch contains nested Git metadata; keep it outside disposable data".into(),
-                );
-            }
-            let kind = entry.file_type().map_err(|err| at(&entry.path(), err))?;
-            if kind.is_dir() {
-                pending.push(entry.path());
-            } else if !kind.is_file() {
-                return Err("scratch contains a symlink or special file".into());
-            }
-        }
-    }
-    Ok(())
-}
-
 fn configure(mut command: Command) -> Command {
     // Local runtime inspection must not mutate Git's index or run a global
     // fsmonitor/hook. No network access is needed to list or close.
@@ -465,13 +377,4 @@ fn same_path(left: &Path, right: &Path) -> bool {
 fn is_child(path: &Path, parent: &Path) -> bool {
     path.parent()
         .is_some_and(|actual| same_path(actual, parent))
-}
-
-fn create_file(path: &Path, data: &str) -> Result<(), String> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|err| at(path, err))?;
-    file.write_all(data.as_bytes()).map_err(|err| at(path, err))
 }

@@ -92,12 +92,7 @@ fn baseline(repo: &Path, project: &Project) -> Result<(OsString, String), String
 }
 
 impl WorkspaceGit for GitWorktrees {
-    fn open(
-        &self,
-        project: &Project,
-        branch: &str,
-        path: &Path,
-    ) -> Result<Option<PathBuf>, String> {
+    fn open(&self, project: &Project, branch: &str, path: &Path) -> Result<(), String> {
         let root = sandbox(&self.home, true)?.ok_or("missing sandbox directory")?;
         let id = project.id().as_str();
         let projects = root.join("projects");
@@ -173,7 +168,7 @@ impl WorkspaceGit for GitWorktrees {
                 .arg("refs/heads/sleek-base"),
             "create the task worktree",
         )?;
-        lifecycle::initialize_scratch(&repo, path)
+        Ok(())
     }
 
     fn list(&self, project: &Project, path: &Path) -> Result<Vec<Listed>, String> {

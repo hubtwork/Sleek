@@ -88,7 +88,7 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
         ("workspace", [action, project, task]) if action == "open" => {
             let opened = service.open(&Id::parse(project)?, &Id::parse(task)?)?;
             Ok((
-                json!({"project": project, "task": task, "path": opened.path, "branch": opened.branch, "scratch": opened.scratch}),
+                json!({"project": project, "task": task, "path": opened.path, "branch": opened.branch}),
                 format!("opened {} at {}", opened.branch, opened.path.display()),
             ))
         }
@@ -144,11 +144,6 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
             let closed = service.close(&Id::parse(project)?, &Id::parse(task)?, mode, history)?;
             let preview = closed.mode == CloseMode::Preview;
             let verb = if preview { "would close" } else { "closed" };
-            let extra = match (preview, closed.discard_scratch) {
-                (true, true) => "; would discard owned scratch",
-                (false, true) => "; discarded owned scratch",
-                (_, false) => "",
-            };
             let history = if closed.unshared_history {
                 "; task history only verified on retained local branch"
             } else {
@@ -158,11 +153,11 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
                 json!({
                     "project": project, "task": task, "path": closed.path, "branch": closed.branch,
                     "status": if preview { "ready" } else { "closed" },
-                    "dry_run": preview, "branch_kept": true, "discard_scratch": closed.discard_scratch,
+                    "dry_run": preview, "branch_kept": true,
                     "unshared_history": closed.unshared_history
                 }),
                 format!(
-                    "{verb} {} at {} (branch kept){extra}{history}",
+                    "{verb} {} at {} (branch kept){history}",
                     closed.branch,
                     closed.path.display()
                 ),

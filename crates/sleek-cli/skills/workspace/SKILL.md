@@ -15,20 +15,13 @@ not a requirement for read-only questions or unrelated repositories.
    `sleek workspace open <project-id> <task-id> --json`.
 3. Use the returned absolute `path` for edits and tests. Read the worktree's
    instructions before editing. Do not modify the original checkout.
-4. Put disposable design notes, diagnostic output, and temporary fixtures in
-   the returned `scratch` directory (normally `.sleek/scratch/`). If it is
-   null or a path is reserved by the project, use a task-specific OS temporary
-   directory outside the checkout. Do not stage or force-add scratch, and
-   check staged paths before committing. Use source files only for deliverables
-   the user wants in the repository.
-5. Use `sleek workspace list [<project-id>] --json` to find existing tasks.
+4. Use `sleek workspace list [<project-id>] --json` to find existing tasks.
    Do not close or push a workspace merely because a session is ending.
    If the user asks to close it, preview from outside the task directory with
-   `sleek workspace close <project-id> <task-id> --dry-run --json`. Report that
-   owned scratch is disposable and review anything that must be retained.
+   `sleek workspace close <project-id> <task-id> --dry-run --json`.
    Only with authorization for that exact task, run the same command without
    `--dry-run`. Close keeps the task branch.
-6. On failure, preserve the workspace and report the precise blocker. Do not
+5. On failure, preserve the workspace and report the precise blocker. Do not
    run a forced Git removal, prune registrations, or clear user files to make
    the check pass. If commits are not reachable from the last fetched baseline,
    integrate them through the project's normal workflow and refresh the baseline

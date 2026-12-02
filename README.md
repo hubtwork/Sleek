@@ -158,7 +158,7 @@ The next workspace lifecycle adds explicit discovery and cleanup:
 ```sh
 sleek workspace list demo --json
 sleek workspace close demo task-id --dry-run --json
-sleek workspace close demo task-id --json   # only when you intend to discard task scratch
+sleek workspace close demo task-id --json
 ```
 
-Stage deliverables, not scratch. See [workspace safety and recovery](docs/workspaces.md).
+See [workspace safety and recovery](docs/workspaces.md).

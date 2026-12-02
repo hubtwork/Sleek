@@ -102,7 +102,6 @@ impl Project {
 pub struct Opened {
     pub path: PathBuf,
     pub branch: String,
-    pub scratch: Option<PathBuf>,
 }
 
 /// Whether a workspace close request may change disk and Git records.
@@ -120,7 +119,6 @@ pub enum HistoryPolicy {
 }
 
 pub struct CloseSafety {
-    pub discard_scratch: bool,
     pub unshared_history: bool,
 }
 
@@ -128,8 +126,6 @@ pub struct Closed {
     pub path: PathBuf,
     pub branch: String,
     pub mode: CloseMode,
-    /// Whether Sleek-owned scratch would be (or was) discarded.
-    pub discard_scratch: bool,
     pub unshared_history: bool,
 }
 
@@ -150,8 +146,7 @@ pub trait ProjectRegistry {
 pub trait WorkspaceGit {
     /// Refresh the project's baseline and create a new worktree from it.
     /// Implementations must not create a worktree from a stale baseline.
-    fn open(&self, project: &Project, branch: &str, path: &Path)
-        -> Result<Option<PathBuf>, String>;
+    fn open(&self, project: &Project, branch: &str, path: &Path) -> Result<(), String>;
     /// Report Git-native records under the expected managed project directory.
     fn list(&self, project: &Project, path: &Path) -> Result<Vec<Listed>, String>;
     /// Preview or perform a checked removal. Keep the branch and verify both
@@ -193,12 +188,8 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
         let registered = self.registered(project)?;
         let path = self.path(project, task);
         let branch = task_branch(task);
-        let scratch = self.git.open(&registered, &branch, &path)?;
-        Ok(Opened {
-            path,
-            branch,
-            scratch,
-        })
+        self.git.open(&registered, &branch, &path)?;
+        Ok(Opened { path, branch })
     }
 
     pub fn list(&self, project: Option<&Id>) -> Result<Vec<Listed>, String> {
@@ -235,7 +226,6 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
             path,
             branch,
             mode,
-            discard_scratch: safety.discard_scratch,
             unshared_history: safety.unshared_history,
         })
     }
