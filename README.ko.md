@@ -2,7 +2,12 @@
 
 [English](README.md)
 
-하나의 저장소 워크플로우를 여러 코딩 에이전트에서 각자의 기본 방식으로 사용하세요.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sleek-mark-dark.svg">
+  <img src="docs/assets/sleek-mark-light.svg" alt="Sleek 가이드 레일 로고" width="84" height="84">
+</picture>
+
+하나의 저장소 워크플로우를 여러 코딩 에이전트에서 기본 지침 형식으로 사용합니다.
 
 Sleek은 Codex, Claude Code, Gemini CLI에 공통 프로젝트 지침을 연결하는 Rust CLI입니다.
 각 에이전트가 인식하는 지침 파일을 만들고, 모두 같은 정책을 참조하도록 합니다.
@@ -16,13 +21,15 @@ Sleek의 기본 홈 디렉터리는 `~/.sleek`입니다. Homebrew는 자체 설�
 
 ### Homebrew (macOS와 Linux)
 
-탭 이름을 포함해 공개된 릴리스를 설치합니다.
+최신 공개 릴리스를 설치한 뒤, 어느 로컬 에이전트 프로필이 바뀌는지 먼저 확인합니다.
 
 ```sh
 brew install hubtwork/tap/sleek
 sleek setup --dry-run
-sleek setup --apply
 ```
+
+예상한 프로필이 나오면 `sleek setup --apply`를 실행합니다. 프로필이 하나도 없다면
+에이전트를 한 번 시작한 뒤 미리보기 명령을 다시 실행합니다.
 
 Homebrew는 실행 파일만 관리합니다. 에이전트 연결은 사용자 세션에서 직접 실행해야 합니다.
 연결 계획을 적용하더라도 에이전트 설정이나 권한은 바뀌지 않습니다.
