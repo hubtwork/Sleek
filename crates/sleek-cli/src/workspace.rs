@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
 use sleek_adapters::GhRepository;
+use sleek_core::observability::{Operation, Outcome};
 use sleek_core::workspace::{
     CloseMode, GitHubTarget, HistoryPolicy, Id, Project, Source, Workspace,
 };
@@ -46,7 +47,7 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
     let worktrees = home.join("sandbox").join("worktrees");
     let service = Workspace::new(
         TomlRegistry::new(home.clone()),
-        GitWorktrees::new(home),
+        GitWorktrees::new(home.clone()),
         worktrees,
     );
     match (command, args) {
@@ -117,7 +118,13 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
             Ok((json!({"id": id}), format!("registered {id}")))
         }
         ("project", [action, project]) if action == "inspect" => {
-            let snapshot = service.inspect(&Id::parse(project)?)?;
+            let id = Id::parse(project)?;
+            let snapshot = super::observability::measure(
+                &home,
+                Operation::ProjectInspect,
+                || service.inspect(&id),
+                |_| Outcome::Failed,
+            )?;
             Ok((
                 json!({"project":project, "commit":snapshot.commit, "baseline":snapshot.baseline}),
                 format!("{project}\t{}\t{}", snapshot.commit, snapshot.baseline),
@@ -186,7 +193,13 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
             ))
         }
         ("workspace", [action, project, task]) if action == "open" => {
-            let opened = service.open(&Id::parse(project)?, &Id::parse(task)?)?;
+            let (project_id, task_id) = (Id::parse(project)?, Id::parse(task)?);
+            let opened = super::observability::measure(
+                &home,
+                Operation::WorkspaceOpen,
+                || service.open(&project_id, &task_id),
+                |_| Outcome::Failed,
+            )?;
             Ok((
                 json!({"project": project, "task": task, "path": opened.path, "branch": opened.branch}),
                 format!("opened {} at {}", opened.branch, opened.path.display()),
@@ -241,7 +254,19 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
                     }
                 }
             }
-            let closed = service.close(&Id::parse(project)?, &Id::parse(task)?, mode, history)?;
+            let (project_id, task_id) = (Id::parse(project)?, Id::parse(task)?);
+            let op = if mode == CloseMode::Preview {
+                Operation::WorkspaceClosePreview
+            } else {
+                Operation::WorkspaceClose
+            };
+            let closed = super::observability::measure(
+                &home,
+                op,
+                || service.close(&project_id, &task_id, mode, history),
+                |err| err.blocker().map_or(Outcome::Failed, Outcome::Blocked),
+            )
+            .map_err(|err| err.into_message())?;
             let preview = closed.mode == CloseMode::Preview;
             let verb = if preview { "would close" } else { "closed" };
             let history = if closed.unshared_history {

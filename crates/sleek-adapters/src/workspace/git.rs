@@ -1,7 +1,7 @@
 use super::lifecycle;
 use super::{at, dir, existing_dir, sandbox, Lock};
 use sleek_core::workspace::{
-    CloseMode, CloseSafety, HistoryPolicy, Listed, Project, Source, WorkspaceGit,
+    CloseError, CloseMode, CloseSafety, HistoryPolicy, Listed, Project, Source, WorkspaceGit,
 };
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -201,7 +201,7 @@ impl WorkspaceGit for GitWorktrees {
         path: &Path,
         mode: CloseMode,
         history: HistoryPolicy,
-    ) -> Result<CloseSafety, String> {
+    ) -> Result<CloseSafety, CloseError> {
         lifecycle::close(&self.home, project, branch, path, mode, history)
     }
 }

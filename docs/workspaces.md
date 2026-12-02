@@ -15,7 +15,8 @@ For a read-only repository question, use [registered project inspection](project
    Locked and prunable records remain visible; detached records have no branch.
 3. Stop editing or running tests in the task. From a different directory, run
    `sleek workspace close PROJECT TASK --dry-run --json`. This uses local data
-   only and makes no changes.
+   only and does not change the worktree or its Git state. If local
+   observability is enabled, it records the preview outcome separately.
 4. If ready, run the same command without `--dry-run`. Sleek repeats validation,
    calls Git's normal worktree removal without force, and verifies both the
    worktree directory and its registration are gone. The task branch stays.

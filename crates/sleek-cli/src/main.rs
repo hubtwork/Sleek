@@ -1,4 +1,5 @@
 mod attach;
+mod observability;
 mod workspace;
 
 use sleek_adapters::Agent;
@@ -30,6 +31,8 @@ Usage:
   sleek workspace list [<project-id>] [--json]
   sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]
   sleek workspace skill
+  sleek events [--limit N] [--json]
+  sleek stats [--json]
   sleek --help
   sleek --version
 
@@ -55,6 +58,9 @@ fn run(args: &[String]) -> Result<(), String> {
         [flag] if flag == "--help" || flag == "-h" => print!("{HELP}"),
         [flag] if flag == "--version" || flag == "-V" => {
             println!("sleek {}", env!("CARGO_PKG_VERSION"))
+        }
+        [command, rest @ ..] if matches!(command.as_str(), "events" | "stats") => {
+            observability::run(command, rest)?;
         }
         [command, rest @ ..] if matches!(command.as_str(), "project" | "workspace") => {
             workspace::run(command, rest)?;

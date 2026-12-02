@@ -29,6 +29,7 @@ impl Project {
         command
             .current_dir(&self.0)
             .env_remove("SLEEK_HOME")
+            .env_remove("SLEEK_OBSERVABILITY")
             .env_remove("CODEX_HOME")
             .env_remove("CLAUDE_CONFIG_DIR")
             .env_remove("GEMINI_CLI_HOME")
@@ -997,4 +998,201 @@ fn project_inspection_rejects_a_worktree_only_commit() {
     let next = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
     assert_eq!(next["commit"], task_commit);
     workspace_close_blocked(&fixture, "unshared", "not reachable");
+}
+
+#[test]
+fn local_observation_records_only_bounded_operation_outcomes() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    let query = "synthetic-sensitive-search-literal";
+    let private_name = "synthetic-sensitive-blocking-file.txt";
+    let private_task = "synthetic-sensitive-task";
+    let private_description = "synthetic-sensitive-project-description";
+    fixture_commit(&source, query);
+    json_success(fixture.run(&[
+        "project",
+        "add",
+        "synthetic-sensitive-project",
+        "--description",
+        private_description,
+        "--local",
+        source.to_str().unwrap(),
+        "--branch",
+        "trunk",
+        "--json",
+    ]));
+    let project = "synthetic-sensitive-project";
+    let empty = json_success(fixture.run(&["events", "--json"]));
+    assert_eq!(empty["events"], serde_json::json!([]));
+    assert_eq!(empty["recording_enabled"], true);
+    let state = fixture.0.join("test-home/.sleek/state/events");
+    assert!(!state.exists());
+
+    assert!(!fixture
+        .run(&["project", "inspect", "synthetic-missing-project", "--json"])
+        .status
+        .success());
+    let inspected = json_success(fixture.run(&["project", "inspect", project, "--json"]));
+    let commit = inspected["commit"].as_str().unwrap();
+    let read =
+        json_success(fixture.run(&["project", "read", project, commit, "tracked.txt", "--json"]));
+    assert_eq!(read["text"], query);
+    let searched =
+        json_success(fixture.run(&["project", "search", project, commit, query, "--json"]));
+    assert_eq!(searched["matches"].as_array().unwrap().len(), 1);
+    json_success(fixture.run(&["project", "list", "--json"]));
+    json_success(fixture.run(&["workspace", "list", project, "--json"]));
+
+    let opened = json_success(fixture.run(&["workspace", "open", project, private_task, "--json"]));
+    let task = PathBuf::from(opened["path"].as_str().unwrap());
+    let private_file = task.join(private_name);
+    fs::write(&private_file, "synthetic-sensitive-file-content").unwrap();
+    for mode in [Some("--dry-run"), None] {
+        let mut args = vec!["workspace", "close", project, private_task];
+        args.extend(mode);
+        args.push("--json");
+        let blocked = fixture.run(&args);
+        assert!(!blocked.status.success());
+        let body: serde_json::Value = serde_json::from_slice(&blocked.stdout).unwrap();
+        assert!(body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains(private_name));
+        assert!(private_file.is_file());
+    }
+    fs::remove_file(private_file).unwrap();
+    json_success(fixture.run(&[
+        "workspace",
+        "close",
+        project,
+        private_task,
+        "--dry-run",
+        "--json",
+    ]));
+    json_success(fixture.run(&["workspace", "close", project, private_task, "--json"]));
+    assert!(!task.exists());
+
+    let snapshot = json_success(fixture.run(&["events", "--json"]));
+    assert_eq!(snapshot["malformed_rows"], 0);
+    let events = snapshot["events"].as_array().unwrap();
+    assert_eq!(events.len(), 7);
+    for event in events {
+        let fields = event.as_object().unwrap();
+        assert_eq!(event["schema_version"], 1);
+        assert!(event["timestamp_unix_ms"].as_u64().unwrap() > 0);
+        assert_eq!(event["sleek_version"], env!("CARGO_PKG_VERSION"));
+        assert!(event["duration_ms"].is_u64());
+        assert_eq!(
+            fields.len(),
+            if event["outcome"] == "blocked" {
+                assert_eq!(event["reason"], "local_files");
+                7
+            } else {
+                assert!(event.get("reason").is_none());
+                6
+            }
+        );
+    }
+
+    let limited = json_success(fixture.run(&["events", "--limit", "2", "--json"]));
+    let limited = limited["events"].as_array().unwrap();
+    assert_eq!(limited, &events[..2]);
+    assert!(!fixture.run(&["events", "--limit", "0"]).status.success());
+    let stats = json_success(fixture.run(&["stats", "--json"]));
+    assert_eq!(stats["total"], 7);
+    let operations = stats["operations"].as_array().unwrap();
+    for (operation, succeeded, failed, blocked) in [
+        ("project_inspect", 1, 1, 0),
+        ("workspace_open", 1, 0, 0),
+        ("workspace_close_preview", 1, 0, 1),
+        ("workspace_close", 1, 0, 1),
+    ] {
+        let row = operations
+            .iter()
+            .find(|row| row["operation"] == operation)
+            .unwrap();
+        assert_eq!(row["succeeded"], succeeded);
+        assert_eq!(row["failed"], failed);
+        assert_eq!(row["blocked"], blocked);
+        assert!(row["duration_p50_ms"].is_u64());
+        assert!(row["duration_p95_ms"].as_u64() >= row["duration_p50_ms"].as_u64());
+    }
+
+    let recorded: Vec<serde_json::Value> = fs::read_dir(&state)
+        .unwrap()
+        .filter_map(|entry| {
+            let path = entry.unwrap().path();
+            (path.extension().and_then(|value| value.to_str()) == Some("jsonl"))
+                .then(|| text_at(&path))
+        })
+        .flat_map(|segment| {
+            segment
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(recorded.len(), events.len());
+    let raw_values = recorded
+        .iter()
+        .flat_map(|row| row.as_object().unwrap().values())
+        .filter_map(serde_json::Value::as_str)
+        .collect::<Vec<_>>();
+    for secret in [
+        project,
+        private_description,
+        private_task,
+        private_name,
+        query,
+        commit,
+        "synthetic-missing-project",
+        "synthetic-sensitive-file-content",
+        "tracked.txt",
+        fixture.0.to_str().unwrap(),
+    ] {
+        assert!(
+            raw_values.iter().all(|value| !value.contains(secret)),
+            "journal leaked {secret:?}"
+        );
+    }
+}
+
+#[test]
+fn local_observation_is_optional_and_never_changes_git_results() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let env_off = |args: &[&str]| {
+        fixture
+            .command()
+            .env("SLEEK_OBSERVABILITY", "off")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let run = ["project", "inspect", "demo", "--json"];
+    let unrecorded = json_success(env_off(&run));
+    let disabled = json_success(env_off(&["events", "--json"]));
+    assert_eq!(disabled["recording_enabled"], false);
+    assert_eq!(disabled["events"], serde_json::json!([]));
+    let state = fixture.0.join("test-home/.sleek/state");
+    assert!(!state.exists());
+
+    assert_eq!(json_success(fixture.run(&run)), unrecorded);
+    assert_eq!(json_success(env_off(&run)), unrecorded);
+    let disabled = json_success(env_off(&["stats", "--json"]));
+    assert_eq!(disabled["recording_enabled"], false);
+    assert_eq!(disabled["total"], 1);
+
+    // A regular file where the journal expects a directory is unusable on all
+    // supported systems, regardless of the process uid or privilege level.
+    fs::rename(&state, fixture.0.join("saved-observation-state")).unwrap();
+    fs::write(&state, "fixture obstruction").unwrap();
+    assert_eq!(json_success(fixture.run(&run)), unrecorded);
+    let opened = json_success(fixture.run(&["workspace", "open", "demo", "clean", "--json"]));
+    let path = PathBuf::from(opened["path"].as_str().unwrap());
+    assert!(path.join("tracked.txt").is_file());
+    json_success(fixture.run(&["workspace", "close", "demo", "clean", "--json"]));
+    assert!(!path.exists());
+    assert_eq!(text_at(&state), "fixture obstruction");
 }
