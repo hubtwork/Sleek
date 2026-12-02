@@ -1,4 +1,5 @@
 mod attach;
+mod workspace;
 
 use sleek_adapters::Agent;
 use sleek_core::{Adapter, DEFAULT_POLICY, POLICY_PATH};
@@ -17,6 +18,11 @@ Usage:
   sleek doctor
   sleek init <codex|claude|gemini|all>
   sleek render <codex|claude|gemini>
+  sleek project add <id> --description <text> --local <absolute-path> --branch <branch> [--json]
+  sleek project add <id> --description <text> --remote <url> [--json]
+  sleek project list [--json]
+  sleek workspace open <project-id> <task-id> [--json]
+  sleek workspace skill
   sleek --help
   sleek --version
 
@@ -42,6 +48,9 @@ fn run(args: &[String]) -> Result<(), String> {
         [flag] if flag == "--help" || flag == "-h" => print!("{HELP}"),
         [flag] if flag == "--version" || flag == "-V" => {
             println!("sleek {}", env!("CARGO_PKG_VERSION"))
+        }
+        [command, rest @ ..] if matches!(command.as_str(), "project" | "workspace") => {
+            workspace::run(command, rest)?;
         }
         [command] if command == "setup" => {
             setup_home()?;
