@@ -1327,3 +1327,67 @@ fn codex_callback_rejects_other_tools_malformed_oversized_and_failed_storage() {
     invoke_codex_observer(&fixture, Some("on"), None, good);
     assert_eq!(text_at(&home.join("state")), "unwritable journal shape");
 }
+
+#[test]
+fn dashboard_is_offline_and_distinguishes_cli_outcomes_from_codex_callbacks() {
+    let fixture = Project::new();
+    let empty = expect_success(fixture.run(&["dashboard"]));
+    assert!(empty.contains("No records in the current retention window."));
+    let home = fixture.0.join("test-home/.sleek");
+    assert!(!home.exists());
+
+    assert!(!fixture
+        .run(&["project", "inspect", "fixture-secret-name"])
+        .status
+        .success());
+    let stats_before = json_success(fixture.run(&["stats", "--json"]));
+    invoke_codex_observer(&fixture, Some("on"), None,
+        br#"{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"<script>fixture-secret-command</script>"},"tool_response":"fixture-secret-output"}"#);
+    let stats_after = json_success(fixture.run(&["stats", "--json"]));
+    assert_eq!(stats_after["total"], stats_before["total"]);
+    assert_eq!(stats_after["operations"], stats_before["operations"]);
+    assert_eq!(
+        stats_after["host_observations"]["codex_bash_completions"],
+        1
+    );
+
+    let journal = fs::read_dir(home.join("state/events"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .unwrap();
+    let mut rows = fs::OpenOptions::new().append(true).open(&journal).unwrap();
+    use std::io::Write as _;
+    rows.write_all(b"fixture-secret-malformed\n").unwrap();
+    drop(rows);
+
+    let html = expect_success(
+        fixture
+            .command()
+            .env("SLEEK_OBSERVABILITY", "off")
+            .arg("dashboard")
+            .output()
+            .unwrap(),
+    );
+    assert!(html.contains("<strong id=\"cli-total\">1</strong>"));
+    assert!(html.contains("<strong id=\"codex-completions\">1</strong>"));
+    assert!(html.contains("Historical records are shown."));
+    assert!(html.contains("Skipped 1 unreadable or unsupported"));
+    assert!(html.contains(
+        "Codex Bash callback</th><td><span class=\"badge observed\">Received</span></td><td>—</td>"
+    ));
+    assert!(html.contains("default-src 'none'"));
+    for excluded in ["<script", "http://", "https://", "fixture-secret"] {
+        assert!(!html.contains(excluded), "dashboard included {excluded}");
+    }
+}
+
+#[test]
+fn dashboard_does_not_render_zero_totals_on_storage_error() {
+    let fixture = Project::new();
+    let home = fixture.native(".sleek");
+    fs::write(home.join("state"), "not a state directory").unwrap();
+    let result = fixture.run(&["dashboard"]);
+    assert!(!result.status.success() && result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("could not read local observations"));
+}

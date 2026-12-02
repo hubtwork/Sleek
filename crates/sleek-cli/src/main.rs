@@ -1,4 +1,5 @@
 mod attach;
+mod dashboard;
 mod observability;
 mod workspace;
 
@@ -33,6 +34,7 @@ Usage:
   sleek workspace skill
   sleek events [--limit N] [--json]
   sleek stats [--json]
+  sleek dashboard > sleek-dashboard.html
   sleek observe codex-post-tool-use
   sleek --help
   sleek --version
@@ -59,6 +61,9 @@ fn run(args: &[String]) -> Result<(), String> {
         [flag] if flag == "--help" || flag == "-h" => print!("{HELP}"),
         [flag] if flag == "--version" || flag == "-V" => {
             println!("sleek {}", env!("CARGO_PKG_VERSION"))
+        }
+        [command] if command == "dashboard" => {
+            dashboard::run()?;
         }
         [command, rest @ ..] if command == "observe" => {
             observability::observe(rest)?;

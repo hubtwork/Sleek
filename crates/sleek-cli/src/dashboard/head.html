@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Sleek dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--surface:#171c28;--line:#2d3547;--text:#f5f7ff;--muted:#a6b3c9;--accent:#b9b6ff;--ok:#71dbba;--blocked:#f3be75;--failed:#ff9a9a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:40px 26px 24px}
+header{margin-bottom:22px}.brand{color:var(--accent);font-size:.77rem;font-weight:750;letter-spacing:.18em;text-transform:uppercase}h1{margin:.16em 0 0;font-size:clamp(1.85rem,5vw,3.1rem);line-height:1.12;letter-spacing:-.045em}h2{margin:0;font-size:1.12rem}p,small,footer{color:var(--muted)}p{margin:5px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:12px}.cards article,.panel,.notice{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 19px}.cards article span{display:block;font-weight:680}.cards strong{display:block;font-size:2.1rem;line-height:1.28;font-variant-numeric:tabular-nums}.panel,.notice{margin-top:14px}.notice{color:var(--blocked);padding-block:10px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums;text-align:left;white-space:nowrap}th,td{border-bottom:1px solid var(--line);padding:9px 12px 9px 0}thead th{color:var(--muted);font-size:.81rem}tbody tr:last-child>*{border-bottom:0}
+.bar{display:flex;max-width:124px;height:4px;margin-top:4px;overflow:hidden;background:var(--line);border-radius:99px}.bar i{display:block}.bar .ok{background:var(--ok)}.bar .blocked{background:var(--blocked)}.bar .failed{background:var(--failed)}
+.badge{font-weight:680}.badge.ok{color:var(--ok)}.badge.blocked{color:var(--blocked)}.badge.failed{color:var(--failed)}.badge.observed{color:var(--accent)}
+footer{margin-top:18px;font-size:.82rem}
+@media(max-width:520px){main{padding:24px 13px}.cards article,.panel{padding:13px}.scroll{margin-right:-4px}}
+</style>
+</head>
+<body><main><header><span class="brand">Sleek / Local observability</span><h1>Activity dashboard</h1><p>Recent activity from your local journal. Offline, read-only snapshot.</p></header>

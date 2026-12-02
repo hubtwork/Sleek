@@ -21,6 +21,23 @@ previous records. Events are not required for the underlying Git commands, and
 a write failure does not change their exit status. There is no database engine,
 daemon or network exporter. Host observations are off by default.
 
+## Local dashboard
+
+```sh
+sleek dashboard > sleek-dashboard.html
+```
+
+Open `sleek-dashboard.html` in a local browser. It is a standalone, read-only
+HTML snapshot: no server, JavaScript, or externally loaded assets. Generating
+and viewing it do not send data over the network. To see new records, run the
+command again and reload the file. The dashboard uses the same retention
+settings as `sleek stats` (30 UTC days by default).
+
+Sleek command results and observed Codex Bash completion callbacks are shown
+separately. Callback counts do not indicate how many commands ran or succeeded.
+The file contains local observation metadata, including timestamps. Keep it
+local rather than committing or publishing it.
+
 ## Event contract
 
 One typed completion per observed operation. Event metadata identifies the
