@@ -24,19 +24,35 @@ daemon or network exporter. Host observations are off by default.
 ## Local dashboard
 
 ```sh
-sleek dashboard > sleek-dashboard.html
+sleek dashboard                               # serve on loopback and open the OS browser
+sleek dashboard --no-browser                  # print the local URL without launching a browser
+sleek dashboard --html > sleek-dashboard.html # standalone snapshot; open the saved file
 ```
 
-Open `sleek-dashboard.html` in a local browser. It is a standalone, read-only
-HTML snapshot: no server, JavaScript, or externally loaded assets. Generating
-and viewing it do not send data over the network. To see new records, run the
-command again and reload the file. The dashboard uses the same retention
-settings as `sleek stats` (30 UTC days by default).
+The live dashboard binds to IPv4 loopback (`127.0.0.1`) on an OS-assigned
+port, reads the journal again on every request, and refreshes the page every
+five seconds. It stays in the foreground; press Ctrl+C to stop. If no browser
+can open (for example, over SSH), the printed URL still works from a browser
+on that same machine. For a remote or headless machine, use the HTML snapshot
+instead of exposing the listener. The listener is read-only and does not
+authenticate other local processes, so it is not a shared-machine service.
+Neither viewer mode sends observations outward or requires JavaScript, a
+network service, or external assets. To refresh the file, regenerate it.
 
-Sleek command results and observed Codex Bash completion callbacks are shown
-separately. Callback counts do not indicate how many commands ran or succeeded.
-The file contains local observation metadata, including timestamps. Keep it
-local rather than committing or publishing it.
+The activity series is the current UTC calendar day (partial) and the
+previous six, with Sleek successes, blocks, failures, and p50/p95 durations
+aggregated per day. Zero means no retained observations, not proof of no
+activity. The journal retention window (30 UTC days by default) still governs
+the overall totals, and short retention or the size cap can also limit what
+appears in chart buckets. Codex Bash completion callback counts are shown
+separately and do not indicate commands run, success, or coverage.
+
+This is intentionally lighter than Grafana (no metrics backend) or LangSmith
+(no agent trace collector). It monitors only recorded Sleek CLI work and the
+optional callback counter: no agent-turn timing or end-to-end traces. Policy
+feedback and evaluation are separate work ([#16](https://github.com/hubtwork/Sleek/pull/16)).
+The file contains observation timestamps and aggregates; keep it local rather
+than committing or publishing it.
 
 ## Event contract
 
