@@ -9,6 +9,19 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 const RECENT_LIMIT: usize = 50;
+const LIVE_REFRESH: &str = r#"<meta http-equiv="refresh" content="5">"#;
+
+fn unavailable() -> String {
+    format!(
+        r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8">{LIVE_REFRESH}
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sleek dashboard temporarily unavailable</title></head>
+<body><main><h1>Local journal unavailable</h1>
+<p role="status">The live dashboard will retry every 5 seconds.</p>
+<p><a href="/">Retry now</a></p></main></body></html>"#
+    )
+}
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     match args {
@@ -44,10 +57,7 @@ fn render(snapshot: &Snapshot, recording: bool, live: bool, time: u64) -> String
     } = observability::summary(&snapshot.events);
     let mut page = String::from(include_str!("dashboard/head.html"));
     if live {
-        page = page.replace(
-            "</head>",
-            "<meta http-equiv=\"refresh\" content=\"5\">\n</head>",
-        );
+        page = page.replace("</head>", &format!("{LIVE_REFRESH}\n</head>"));
         page.push_str("<p role=\"status\">Live local view · Refreshes every 5 seconds. Generated ");
     } else {
         page.push_str("<p>Offline, read-only snapshot. Generated ");

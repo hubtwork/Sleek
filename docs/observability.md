@@ -31,7 +31,8 @@ sleek dashboard --html > sleek-dashboard.html # standalone snapshot; open the sa
 
 The live dashboard binds to IPv4 loopback (`127.0.0.1`) on an OS-assigned
 port, reads the journal again on every request, and refreshes the page every
-five seconds. It stays in the foreground; press Ctrl+C to stop. If no browser
+five seconds, even after a temporary journal read error.
+It stays in the foreground; press Ctrl+C to stop. If no browser
 can open (for example, over SSH), the printed URL still works from a browser
 on that same machine. For a remote or headless machine, use the HTML snapshot
 instead of exposing the listener. The listener is read-only and does not

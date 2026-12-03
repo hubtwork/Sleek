@@ -112,15 +112,12 @@ fn respond(mut stream: TcpStream, host: &str, origin: &str) -> io::Result<()> {
                             super::now_unix_ms(),
                         ),
                     ),
-                    Err(_) => (
-                        "503 Service Unavailable",
-                        "Local journal unavailable. Reload to retry.".into(),
-                    ),
+                    Err(_) => ("503 Service Unavailable", super::unavailable()),
                 };
             }
         }
     };
-    let mime = if status == "200 OK" {
+    let mime = if matches!(status, "200 OK" | "503 Service Unavailable") {
         "text/html; charset=utf-8"
     } else {
         "text/plain; charset=utf-8"

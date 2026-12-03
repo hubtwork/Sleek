@@ -1512,5 +1512,22 @@ fn dashboard_live_http_refreshes_and_rejects_non_local_requests() {
     )
     .unwrap();
     fs::write(fixture.0.join("test-home/.sleek/state"), "obstruction").unwrap();
-    assert!(request(&get).starts_with("HTTP/1.1 503 Service Unavailable"));
+    let unavailable = request(&get);
+    assert!(unavailable.starts_with("HTTP/1.1 503 Service Unavailable"));
+    assert!(unavailable.contains("Content-Type: text/html; charset=utf-8"));
+    assert!(unavailable.contains("Cache-Control: no-store"));
+    assert!(unavailable.contains("http-equiv=\"refresh\" content=\"5\""));
+    assert!(unavailable.contains("Local journal unavailable"));
+    assert!(!unavailable.contains("cli-total"));
+
+    fs::remove_file(fixture.0.join("test-home/.sleek/state")).unwrap();
+    fs::rename(
+        fixture.0.join("saved-state"),
+        fixture.0.join("test-home/.sleek/state"),
+    )
+    .unwrap();
+    let recovered = request(&get);
+    assert!(recovered.starts_with("HTTP/1.1 200 OK"));
+    assert!(recovered.contains("id=\"cli-total\">1</strong>"));
+    assert!(recovered.contains("id=\"codex-completions\">1</strong>"));
 }
