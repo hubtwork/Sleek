@@ -1327,3 +1327,207 @@ fn codex_callback_rejects_other_tools_malformed_oversized_and_failed_storage() {
     invoke_codex_observer(&fixture, Some("on"), None, good);
     assert_eq!(text_at(&home.join("state")), "unwritable journal shape");
 }
+
+#[test]
+fn dashboard_is_offline_and_distinguishes_cli_outcomes_from_codex_callbacks() {
+    let fixture = Project::new();
+    let empty = expect_success(fixture.run(&["dashboard", "--html"]));
+    assert!(empty.contains("No records in the current retention window."));
+    let home = fixture.0.join("test-home/.sleek");
+    assert!(!home.exists());
+
+    assert!(!fixture
+        .run(&["project", "inspect", "fixture-secret-name"])
+        .status
+        .success());
+    let stats_before = json_success(fixture.run(&["stats", "--json"]));
+    invoke_codex_observer(&fixture, Some("on"), None,
+        br#"{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"<script>fixture-secret-command</script>"},"tool_response":"fixture-secret-output"}"#);
+    let stats_after = json_success(fixture.run(&["stats", "--json"]));
+    assert_eq!(stats_after["total"], stats_before["total"]);
+    assert_eq!(stats_after["operations"], stats_before["operations"]);
+    assert_eq!(
+        stats_after["host_observations"]["codex_bash_completions"],
+        1
+    );
+
+    let journal = fs::read_dir(home.join("state/events"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .unwrap();
+    let mut rows = fs::OpenOptions::new().append(true).open(&journal).unwrap();
+    use std::io::Write as _;
+    rows.write_all(b"fixture-secret-malformed\n").unwrap();
+    drop(rows);
+
+    let html = expect_success(
+        fixture
+            .command()
+            .env("SLEEK_OBSERVABILITY", "off")
+            .args(["dashboard", "--html"])
+            .output()
+            .unwrap(),
+    );
+    assert!(html.contains("<strong id=\"cli-total\">1</strong>"));
+    assert!(html.contains("<strong id=\"codex-completions\">1</strong>"));
+    assert!(html.contains("Historical records are shown."));
+    assert!(html.contains("Skipped 1 unreadable or unsupported"));
+    assert!(html.contains(
+        "Codex Bash callback</th><td><span class=\"badge observed\">Received</span></td><td>—</td>"
+    ));
+    assert!(html.contains("default-src 'none'"));
+    for excluded in ["<script", "http://", "https://", "fixture-secret"] {
+        assert!(!html.contains(excluded), "dashboard included {excluded}");
+    }
+}
+
+#[test]
+fn dashboard_does_not_render_zero_totals_on_storage_error() {
+    let fixture = Project::new();
+    let home = fixture.native(".sleek");
+    fs::write(home.join("state"), "not a state directory").unwrap();
+    let result = fixture.run(&["dashboard", "--html"]);
+    assert!(!result.status.success() && result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("could not read local observations"));
+}
+
+#[test]
+fn dashboard_live_http_refreshes_and_rejects_non_local_requests() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{SocketAddr, TcpStream};
+    use std::process::{Child, Stdio};
+    use std::time::Duration;
+
+    struct Viewer(Child);
+    impl Drop for Viewer {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let fixture = Project::new();
+    let mut viewer = Viewer(
+        fixture
+            .command()
+            .args(["dashboard", "--no-browser"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut startup = String::new();
+    BufReader::new(viewer.0.stdout.take().unwrap())
+        .read_line(&mut startup)
+        .unwrap();
+    let url = startup.split_whitespace().nth(2).unwrap();
+    let addr: SocketAddr = url
+        .strip_prefix("http://")
+        .unwrap()
+        .trim_end_matches('/')
+        .parse()
+        .unwrap();
+    assert!(addr.ip().is_loopback() && addr.port() != 0);
+
+    let request = |request: &str| {
+        let mut socket = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        socket
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        socket.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        socket.read_to_string(&mut response).unwrap();
+        response
+    };
+    let get = format!("GET / HTTP/1.1\r\nHost: {addr}\r\n\r\n");
+    let first = request(&get);
+    assert!(first.starts_with("HTTP/1.1 200 OK"));
+    assert!(first.contains("Cache-Control: no-store"));
+    assert!(first.contains("X-Frame-Options: DENY"));
+    assert!(!first.contains("Access-Control-Allow-Origin"));
+    assert!(first.contains("http-equiv=\"refresh\" content=\"5\""));
+    assert!(first.contains("id=\"cli-total\">0</strong>"));
+    assert!(first.contains("id=\"codex-completions\">0</strong>"));
+    assert_eq!(first.matches("data-utc-date=").count(), 7);
+    assert!(first.contains("(partial)"));
+
+    assert!(!fixture
+        .run(&["project", "inspect", "unregistered"])
+        .status
+        .success());
+    invoke_codex_observer(
+        &fixture,
+        Some("on"),
+        None,
+        br#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#,
+    );
+    let second = request(&get);
+    assert!(second.contains("id=\"cli-total\">1</strong>"));
+    assert!(second.contains("id=\"codex-completions\">1</strong>"));
+
+    for (sent, expected) in [
+        (
+            "GET / HTTP/1.1\r\nHost: other.invalid\r\n\r\n".into(),
+            "400",
+        ),
+        ("GET / HTTP/1.1\r\n\r\n".into(), "400"),
+        (
+            format!("GET / HTTP/1.1\r\nHost: {addr}\r\nHost: {addr}\r\n\r\n"),
+            "400",
+        ),
+        (
+            format!("GET / HTTP/1.1\r\nHost: {addr}\r\nOrigin: https://other.invalid\r\n\r\n"),
+            "400",
+        ),
+        (
+            format!("GET / HTTP/1.1\r\nHost: {addr}\r\nSec-Fetch-Site: cross-site\r\n\r\n"),
+            "400",
+        ),
+        (
+            format!("GET / HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 5\r\n\r\nhello"),
+            "400",
+        ),
+        (format!("POST / HTTP/1.1\r\nHost: {addr}\r\n\r\n"), "405"),
+        (
+            format!("GET /parent HTTP/1.1\r\nHost: {addr}\r\n\r\n"),
+            "404",
+        ),
+    ] {
+        let rejected = request(&sent);
+        assert!(
+            rejected.starts_with(&format!("HTTP/1.1 {expected}")),
+            "{rejected}"
+        );
+        assert!(!rejected.contains("cli-total"));
+    }
+    let stats = json_success(fixture.run(&["stats", "--json"]));
+    assert_eq!(stats["total"], 1);
+    assert_eq!(stats["host_observations"]["codex_bash_completions"], 1);
+    fs::rename(
+        fixture.0.join("test-home/.sleek/state"),
+        fixture.0.join("saved-state"),
+    )
+    .unwrap();
+    fs::write(fixture.0.join("test-home/.sleek/state"), "obstruction").unwrap();
+    let unavailable = request(&get);
+    assert!(unavailable.starts_with("HTTP/1.1 503 Service Unavailable"));
+    assert!(unavailable.contains("Content-Type: text/html; charset=utf-8"));
+    assert!(unavailable.contains("Cache-Control: no-store"));
+    assert!(unavailable.contains("http-equiv=\"refresh\" content=\"5\""));
+    assert!(unavailable.contains("Local journal unavailable"));
+    assert!(!unavailable.contains("cli-total"));
+
+    fs::remove_file(fixture.0.join("test-home/.sleek/state")).unwrap();
+    fs::rename(
+        fixture.0.join("saved-state"),
+        fixture.0.join("test-home/.sleek/state"),
+    )
+    .unwrap();
+    let recovered = request(&get);
+    assert!(recovered.starts_with("HTTP/1.1 200 OK"));
+    assert!(recovered.contains("id=\"cli-total\">1</strong>"));
+    assert!(recovered.contains("id=\"codex-completions\">1</strong>"));
+}

@@ -1,15 +1,15 @@
 use serde_json::json;
 use sleek_adapters::observability::{
-    is_bash_completion, LocalJournal, Record, DEFAULT_RETENTION_DAYS,
+    is_bash_completion, LocalJournal, Record, Snapshot, DEFAULT_RETENTION_DAYS,
 };
 use sleek_core::observability::{
-    summarize, CodexBashCompleted, Event, JournalEvent, Operation, Outcome,
+    summarize, CodexBashCompleted, Event, JournalEvent, Operation, OperationStats, Outcome,
 };
 use std::io::Write;
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-fn enabled() -> bool {
+pub(super) fn enabled() -> bool {
     std::env::var_os("SLEEK_OBSERVABILITY").as_deref() != Some(std::ffi::OsStr::new("off"))
 }
 
@@ -103,10 +103,7 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
         ),
         _ => return Err("use sleek events [--limit N] [--json] or sleek stats [--json]".into()),
     };
-    let home = super::sleek_home()?;
-    let snapshot = journal(&home)
-        .snapshot(now())
-        .map_err(|_| "could not read local observations")?;
+    let snapshot = read_snapshot()?;
     let malformed = snapshot.malformed_rows;
     if let Some(limit) = limit {
         let events = snapshot.events.into_iter().take(limit);
@@ -148,19 +145,11 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             }
         }
     } else {
-        let mut completions = 0;
-        let cli_events = snapshot
-            .events
-            .into_iter()
-            .filter_map(|event| match event {
-                JournalEvent::Cli(event) => Some(event),
-                JournalEvent::CodexBash(_) => {
-                    completions += 1;
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
-        let stats = summarize(&cli_events);
+        let Summary {
+            operations: stats,
+            cli_total,
+            codex_completions: completions,
+        } = summary(&snapshot.events);
         if json_output {
             let operations: Vec<_> = stats
                 .into_iter()
@@ -175,7 +164,7 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             println!(
                 "{}",
                 json!({"recording_enabled":enabled(), "malformed_rows":malformed,
-                "total":cli_events.len(), "operations":operations,
+                "total":cli_total, "operations":operations,
                 "host_observations":{"codex_bash_completions":completions}})
             );
         } else {
@@ -199,4 +188,32 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+pub(super) fn read_snapshot() -> Result<Snapshot, String> {
+    let home = super::sleek_home()?;
+    journal(&home)
+        .snapshot(now())
+        .map_err(|_| "could not read local observations".into())
+}
+
+pub(super) struct Summary {
+    pub(super) operations: [OperationStats; 4],
+    pub(super) cli_total: usize,
+    pub(super) codex_completions: usize,
+}
+
+pub(super) fn summary(events: &[JournalEvent]) -> Summary {
+    let cli_events: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            JournalEvent::Cli(event) => Some(event.clone()),
+            JournalEvent::CodexBash(_) => None,
+        })
+        .collect();
+    Summary {
+        operations: summarize(&cli_events),
+        cli_total: cli_events.len(),
+        codex_completions: events.len() - cli_events.len(),
+    }
 }
