@@ -1,5 +1,6 @@
 mod attach;
 mod dashboard;
+mod feedback;
 mod observability;
 mod workspace;
 
@@ -34,6 +35,9 @@ Usage:
   sleek workspace skill
   sleek events [--limit N] [--json]
   sleek stats [--json]
+  sleek feedback add --kind <category>
+  sleek feedback list [--kind <category>] [--json]
+  sleek feedback remove <id>
   sleek dashboard [--no-browser]
   sleek dashboard --html > sleek-dashboard.html
   sleek observe codex-post-tool-use
@@ -65,6 +69,9 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         [command, args @ ..] if command == "dashboard" => {
             dashboard::run(args)?;
+        }
+        [command, rest @ ..] if command == "feedback" => {
+            feedback::run(rest)?;
         }
         [command, rest @ ..] if command == "observe" => {
             observability::observe(rest)?;
