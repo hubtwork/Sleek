@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "sleek"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "httparse",
  "serde_json",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "sleek-adapters"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "fs2",
  "serde",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "sleek-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "sha2",
 ]
