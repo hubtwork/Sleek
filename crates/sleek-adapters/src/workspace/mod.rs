@@ -83,3 +83,10 @@ impl Drop for Lock {
         let _ = fs::remove_file(&self.0);
     }
 }
+
+fn full_hash(value: &str) -> bool {
+    matches!(value.len(), 40 | 64)
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}

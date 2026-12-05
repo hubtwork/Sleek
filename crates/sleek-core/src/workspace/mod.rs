@@ -154,6 +154,7 @@ pub struct Listed {
     pub task: Id,
     pub path: PathBuf,
     pub branch: Option<String>,
+    pub head: Option<String>,
     pub locked: bool,
     pub prunable: bool,
 }

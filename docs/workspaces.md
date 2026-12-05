@@ -13,6 +13,8 @@ For a read-only repository question, use [registered project inspection](project
 2. Discover checkouts with `sleek workspace list [PROJECT] --json`. This is a
    view of managed Git registrations, not a list of files under Sleek Home.
    Locked and prunable records remain visible; detached records have no branch.
+   The JSON `head` is the full commit reported by Git at listing time, not a
+   cleanliness check or proof that it still matches the task branch.
 3. Stop editing or running tests in the task. From a different directory, run
    `sleek workspace close PROJECT TASK --dry-run --json`. This uses local data
    only and does not change the worktree or its Git state. If local

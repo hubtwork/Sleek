@@ -1,6 +1,6 @@
 //! Verify local Git ownership before listing or removing a task worktree.
 use super::git::{bare, git, run};
-use super::{at, existing_dir, sandbox, Lock};
+use super::{at, existing_dir, full_hash, sandbox, Lock};
 use sleek_core::workspace::{
     CloseBlocker, CloseError, CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project,
 };
@@ -12,6 +12,7 @@ use std::{fs, io};
 struct GitRecord {
     path: PathBuf,
     branch: Option<String>,
+    head: Option<String>,
     locked: bool,
     prunable: bool,
     bare: bool,
@@ -46,6 +47,7 @@ pub(super) fn list(
             path: directory.join(task.as_str()),
             task,
             branch: record.branch,
+            head: record.head,
             locked: record.locked,
             prunable: record.prunable,
         });
@@ -304,6 +306,7 @@ fn records(repo: &Path) -> Result<Vec<GitRecord>, String> {
         let mut record = GitRecord {
             path,
             branch: None,
+            head: None,
             locked: false,
             prunable: false,
             bare: false,
@@ -324,7 +327,13 @@ fn records(repo: &Path) -> Result<Vec<GitRecord>, String> {
                             .to_owned(),
                     );
                 }
-                "detached" | "HEAD" => {}
+                "HEAD" => {
+                    record.head = line
+                        .strip_prefix("HEAD ")
+                        .filter(|hash| full_hash(hash))
+                        .map(str::to_owned);
+                }
+                "detached" => {}
                 _ => return Err("unexpected Git worktree attribute".into()),
             }
         }
