@@ -1,9 +1,10 @@
 name: Release
 
 on:
-  pull_request_target:
-    types: [closed]
+  workflow_run:
+    workflows: [Rust CI]
     branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -18,13 +19,16 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' &&
        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
-      (github.event_name == 'pull_request_target' &&
-       github.event.pull_request.merged == true &&
-       github.event.pull_request.base.ref == 'main' &&
-       github.event.pull_request.base.repo.full_name == github.repository &&
-       github.event.pull_request.head.ref == 'develop' &&
-       github.event.pull_request.head.repo.full_name == github.repository &&
-       github.event.pull_request.merge_commit_sha != '')
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.repository.full_name == github.repository &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -33,13 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Bind release to the exact RC merge
+      - name: Verify successful main CI and bind the exact RC merge
         id: version
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           RC_PUBLISH_ENABLED: ${{ vars.SLEEK_ENABLE_RC_PUBLISH }}
         run: bash scripts/validate_release_candidate.sh
 
@@ -131,7 +136,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'pull_request_target' && vars.SLEEK_ENABLE_RC_PUBLISH == 'true' && needs.validate.outputs.publish == 'true'
+    if: github.event_name == 'workflow_run' && vars.SLEEK_ENABLE_RC_PUBLISH == 'true' && needs.validate.outputs.publish == 'true'
     needs: [validate, package]
     runs-on: ubuntu-24.04
     permissions:
