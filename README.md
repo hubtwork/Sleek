@@ -52,8 +52,7 @@ sleek init all
 
 Edit `.sleek/workflow.md` and commit it with the host entry points your team uses: `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md`. An existing entry point is left untouched; use `sleek render claude` (or another host) to preview what to add, then add the reference yourself.
 
-**Open an isolated task worktree.** Set the base branch to a real branch in
-the example repository:
+**Open an isolated task worktree.** Set the base branch to a real branch in the example repository:
 
 ```sh
 sleek project add demo --description "Demo app" --local "$PWD" --branch main
@@ -62,12 +61,7 @@ sleek workspace open demo fix-typo --json
 
 Use the returned `path` to edit, test, or start an agent session. For a registered remote, Sleek resolves and refreshes its default branch before opening a workspace. If refresh fails, Sleek does not silently open against a stale baseline. Git is required; GitHub CLI is not required for worktrees.
 
-**Review and clean up deliberately.** After integrating the change through
-your project's normal PR workflow, leave the task directory and preview
-cleanup with `sleek workspace close demo fix-typo --dry-run --json`. Sleek
-does not delete worktrees automatically and can refuse cleanup to protect
-local files or task history. See [workspace safety and recovery](docs/workspaces.md),
-especially if your project uses squash merges.
+**Review and clean up deliberately.** After integrating the change through your project's normal PR workflow, leave the task directory and preview cleanup with `sleek workspace close demo fix-typo --dry-run --json`. Sleek does not delete worktrees automatically and can refuse cleanup to protect local files or task history. See [workspace safety and recovery](docs/workspaces.md), especially if your project uses squash merges.
 
 ## What Sleek does today
 
