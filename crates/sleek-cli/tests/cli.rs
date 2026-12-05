@@ -728,7 +728,14 @@ fn verify_unchanged_reports_only_the_queried_managed_commit() {
     fs::write(path.join("notes.md"), "first candidate").unwrap();
     fixture_git(&path, &["add", "notes.md"]);
     fixture_git(&path, &["commit", "-m", "Change another file"]);
-    let candidate = fixture_git(&path, &["rev-parse", "HEAD"]);
+    let listed_head = || {
+        let rows = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+        assert_eq!(rows["workspaces"][0]["task"], "proof");
+        rows["workspaces"][0]["head"].as_str().unwrap().to_owned()
+    };
+    let candidate = listed_head();
+    assert_eq!(candidate, fixture_git(&path, &["rev-parse", "HEAD"]));
+    assert_ne!(candidate, reference);
     let verify = |task: &str, commit: &str, name: &str| {
         fixture.run(&[
             "verify",
@@ -774,6 +781,7 @@ fn verify_unchanged_reports_only_the_queried_managed_commit() {
         &["update-index", "--no-assume-unchanged", "tracked.txt"],
     );
     let changed = fixture_commit(&path, "different committed text");
+    assert_eq!(listed_head(), changed);
     for (task, commit, file, expected) in [
         ("proof", changed.as_str(), "tracked.txt", "failed"),
         ("proof", candidate.as_str(), "tracked.txt", "not_verified"),

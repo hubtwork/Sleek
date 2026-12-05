@@ -35,7 +35,9 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   Do not modify the original checkout.
 - **Verify a required unchanged file:** Use `sleek verify unchanged <project-id>
   <task-id> <reference-commit> <task-commit> <path> --json`. Report the checked
-  commits and outcome. This is committed text evidence, not an application test.
+  commits and outcome. The workspace list's `head` supplies the observed task
+  commit; verification rejects a stale or wrong task tip. This is committed
+  text evidence, not an application test.
 - **List:** Run `sleek workspace list [<project-id>] --json` to find managed
   tasks. Display their task IDs and branches. For a listing-only request, stop
   here.

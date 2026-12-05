@@ -1,6 +1,6 @@
 //! Read committed content from an explicitly inspected project snapshot.
 use super::git::{bare, prepare_repo, refresh, GitWorktrees};
-use super::{dir, existing_dir, sandbox, Lock};
+use super::{dir, existing_dir, full_hash, sandbox, Lock};
 use sleek_core::workspace::{
     Inspected, Project, ProjectRead, SearchMatch, SearchResults, TaskSnapshotRead,
 };
@@ -155,13 +155,6 @@ fn object(repo: &Path, reference: &str) -> Result<String, String> {
         return Err("invalid Git commit hash".into());
     }
     Ok(hash.into())
-}
-
-fn full_hash(value: &str) -> bool {
-    matches!(value.len(), 40 | 64)
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn checked_snapshot(home: &Path, project: &Project, commit: &str) -> Result<PathBuf, String> {

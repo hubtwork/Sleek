@@ -20,6 +20,8 @@ Sleek은 작업마다 별도의 Git 워크트리를 엽니다. 프로세스 권�
 2. `sleek workspace list [PROJECT] --json`으로 찾습니다. 디렉터리를 훑어
    추측하지 않고 관리 중인 Git 등록을 읽습니다. 잠겼거나 Git에서 정리 후보로
    표시된 항목도 보이며, detached 상태이면 브랜치가 없습니다.
+   JSON의 `head`는 목록을 조회할 때 Git이 보고한 전체 커밋 ID입니다.
+   미커밋 변경이 없거나 지금도 작업 브랜치와 일치한다는 증거는 아닙니다.
 3. 작업 공간의 수정과 테스트를 멈추고 다른 디렉터리에서
    `sleek workspace close PROJECT TASK --dry-run --json`으로 정리를
    미리 봅니다. 로컬 정보만 사용하며 워크트리와 Git 상태는 바꾸지 않습니다.

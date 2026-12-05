@@ -271,7 +271,7 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                 .map(|row| {
                     json!({
                         "project": row.project.as_str(), "task": row.task.as_str(), "path": row.path,
-                        "branch": row.branch, "locked": row.locked, "prunable": row.prunable
+                        "branch": row.branch, "head": row.head, "locked": row.locked, "prunable": row.prunable
                     })
                 })
                 .collect::<Vec<_>>();
