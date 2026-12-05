@@ -17,9 +17,14 @@ Sleek은 초기 단계입니다. 버그를 발견하면 실행한 명령, 예상
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings -F dead_code
 cargo test --locked --workspace
+python3 -B scripts/check_crate_boundaries.py
 ```
+
+[코드 품질 기준](AGENTS.md#code-quality)도 확인해 주세요. CI는 크레이트 의존 방향과
+컴파일러가 찾을 수 있는 데드코드를 검사합니다. 딥모듈 여부와 주석·테스트의
+필요성은 PR에서 리뷰합니다.
 
 CLI를 변경했다면 기존 지침을 건드리지 않도록 임시 프로젝트에서 직접 실행해 보세요.
 외부에서 확인할 수 있는 동작을 보호할 필요가 있을 때 회귀 테스트를 추가해 주세요.

@@ -17,9 +17,14 @@ Use stable Rust and run the checks from the repository root:
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings -F dead_code
 cargo test --locked --workspace
+python3 -B scripts/check_crate_boundaries.py
 ```
+
+Review the [code quality rules](AGENTS.md#code-quality) as well: CI
+checks the crate graph and compiler-detectable dead code; review covers deep
+modules and the need for each comment and test.
 
 When changing the CLI, try it from a disposable project root so existing
 instructions stay untouched. Add a regression test when it protects an
