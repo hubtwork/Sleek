@@ -162,9 +162,15 @@ pub trait ProjectRegistry {
 }
 
 pub trait WorkspaceGit {
-    /// Refresh the project's baseline and create a new worktree from it.
-    /// Implementations must not create a worktree from a stale baseline.
-    fn open(&self, project: &Project, branch: &str, path: &Path) -> Result<(), String>;
+    /// Refresh the registered source. If an expected base is given, refuse
+    /// before creating a worktree or replacing the cleanup baseline on mismatch.
+    fn open(
+        &self,
+        project: &Project,
+        branch: &str,
+        path: &Path,
+        expected_base: Option<&str>,
+    ) -> Result<(), String>;
     /// Report Git-native records under the expected managed project directory.
     fn list(&self, project: &Project, path: &Path) -> Result<Vec<Listed>, String>;
     /// Preview or perform a checked removal. Keep the branch and verify both
@@ -202,11 +208,19 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
         self.registry.list()
     }
 
-    pub fn open(&self, project: &Id, task: &Id) -> Result<Opened, String> {
+    pub fn open(
+        &self,
+        project: &Id,
+        task: &Id,
+        expected_base: Option<&str>,
+    ) -> Result<Opened, String> {
+        if let Some(commit) = expected_base {
+            inspection::check_commit(commit)?;
+        }
         let registered = self.registered(project)?;
         let path = self.path(project, task);
         let branch = task_branch(task);
-        self.git.open(&registered, &branch, &path)?;
+        self.git.open(&registered, &branch, &path, expected_base)?;
         Ok(Opened { path, branch })
     }
 

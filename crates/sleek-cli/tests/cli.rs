@@ -679,6 +679,72 @@ fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
 }
 
 #[test]
+fn workspace_expected_base_rejects_drift_without_changing_the_cleanup_baseline() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let pin = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    let first = pin["commit"].as_str().unwrap();
+    let first_open = json_success(fixture.run(&[
+        "workspace",
+        "open",
+        "demo",
+        "first",
+        "--expect-base",
+        first,
+        "--json",
+    ]));
+    let first_path = Path::new(first_open["path"].as_str().unwrap());
+    assert_eq!(fixture_git(first_path, &["rev-parse", "HEAD"]), first);
+
+    let second = fixture_commit(&source, "new baseline");
+    let rejected = fixture.run(&[
+        "workspace",
+        "open",
+        "demo",
+        "next",
+        "--expect-base",
+        first,
+        "--json",
+    ]);
+    assert!(!rejected.status.success());
+    let rejection: serde_json::Value = serde_json::from_slice(&rejected.stdout).unwrap();
+    let reason = rejection["error"]["message"].as_str().unwrap();
+    assert!(reason.contains("workspace base changed"));
+    assert!(reason.contains(first) && reason.contains(&second));
+    let managed = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    assert_eq!(
+        fixture_git(&managed, &["rev-parse", "refs/heads/sleek-base"]),
+        first
+    );
+    assert!(fixture_git(&managed, &["branch", "--list", "sleek/next"]).is_empty());
+    assert!(!first_path.parent().unwrap().join("next").exists());
+    let listed = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+    assert_eq!(listed["workspaces"].as_array().unwrap().len(), 1);
+
+    let renewed = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(renewed["commit"], second);
+    let retry = json_success(fixture.run(&[
+        "workspace",
+        "open",
+        "demo",
+        "next",
+        "--expect-base",
+        &second,
+        "--json",
+    ]));
+    assert_eq!(
+        fixture_git(
+            Path::new(retry["path"].as_str().unwrap()),
+            &["rev-parse", "HEAD"]
+        ),
+        second
+    );
+    assert_eq!(fixture_git(&source, &["rev-parse", "HEAD"]), second);
+    assert!(fixture_git(&source, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
 fn project_decision_uses_only_the_explicit_reference_at_the_pinned_commit() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);

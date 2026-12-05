@@ -22,6 +22,13 @@ For a read-only repository question, use [registered project inspection](project
    worktree directory and its registration are gone. The task branch stays.
    For a new task, choose a new ID rather than reusing a closed branch's name.
 
+When work depends on a decision loaded at a pinned commit, use
+`sleek workspace open PROJECT TASK --expect-base COMMIT --json`.
+Sleek still fetches the registered source. If the updated base differs, it
+opens nothing, does not create a task branch, and leaves the cleanup baseline
+unchanged. Refresh inspection and resolve the decision again before retrying.
+Without this option, opening uses the latest fetched base as usual.
+
 Sleek refuses to close a locked or inconsistent worktree and protects staged,
 modified, untracked, and ignored files anywhere in the checkout. Sparse indexes,
 assume-unchanged paths and submodules are not supported by close. The code is not protection against concurrent

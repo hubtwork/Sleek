@@ -206,12 +206,17 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
                 ),
             ))
         }
-        ("workspace", [action, project, task]) if action == "open" => {
+        ("workspace", [action, project, task, options @ ..]) if action == "open" => {
+            let expected = match options {
+                [] => None,
+                [flag, commit] if flag == "--expect-base" => Some(commit.as_str()),
+                _ => return Err("use workspace open PROJECT TASK [--expect-base COMMIT]".into()),
+            };
             let (project_id, task_id) = (Id::parse(project)?, Id::parse(task)?);
             let opened = super::observability::measure(
                 &home,
                 Operation::WorkspaceOpen,
-                || service.open(&project_id, &task_id),
+                || service.open(&project_id, &task_id, expected),
                 |_| Outcome::Failed,
             )?;
             Ok((
