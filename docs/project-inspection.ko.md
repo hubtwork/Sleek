@@ -32,6 +32,23 @@ sleek project read demo "$COMMIT" 'src/example.rs' --json
 원본 체크아웃은 읽지 않고 작업용 워크트리도 만들지 않습니다. 세 명령에는 Git만
 필요하고 GitHub CLI는 필요하지 않습니다.
 
+## 이름이 지정된 승인 결정 찾기
+
+승인된 결정은 기존 문서에 그대로 둡니다. 특정 결정을 지정하려면
+`.sleek/decisions/<decision-id>.ref`에 저장소 기준 문서 경로를 한 줄로
+커밋하세요. 예를 들어 `.sleek/decisions/output.ref`에
+`docs/decisions/001-output.md`를 적습니다. 더 새로운 초안이 생겨도 이
+참조는 바뀌지 않습니다.
+
+```sh
+sleek project decision demo "$COMMIT" output --json
+```
+
+같은 Git 스냅샷의 커밋, 참조 파일, 문서 경로와 본문을 반환합니다.
+참조가 없거나 잘못됐다면 실패를 알리고 로컬 파일이나 최신 초안으로
+대체하지 않습니다. 참조는 프로젝트가 선택한 결정을 나타냅니다. Sleek이
+검토 여부를 증명하거나 문서 내용을 실행하는 기능은 아닙니다.
+
 ## 선택 사항: GitHub 저장소 식별자
 
 Git 접속 주소와 GitHub API의 대상은 별개입니다. 예를 들어 Git SSH 별칭으로는

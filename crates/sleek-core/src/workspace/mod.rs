@@ -5,7 +5,7 @@ mod inspection;
 
 pub use close_error::{CloseBlocker, CloseError};
 pub use github::{GitHubRead, GitHubRepository, GitHubTarget};
-pub use inspection::{Inspected, ProjectRead, SearchMatch, SearchResults};
+pub use inspection::{AcceptedDecision, Inspected, ProjectRead, SearchMatch, SearchResults};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Eq, PartialEq)]

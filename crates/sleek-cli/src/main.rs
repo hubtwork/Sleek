@@ -24,6 +24,7 @@ Usage:
   sleek project add <id> --description <text> --remote <url> [--json]
   sleek project list [--json]
   sleek project inspect <project-id> [--json]
+  sleek project decision <project-id> <commit> <decision-id> [--json]
   sleek project read <project-id> <commit> <repo-relative-path> [--json]
   sleek project search <project-id> <commit> <literal> [--limit N] [--json]
   sleek project github <project-id> [--json]
