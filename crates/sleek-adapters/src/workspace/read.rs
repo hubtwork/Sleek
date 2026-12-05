@@ -1,7 +1,9 @@
 //! Read committed content from an explicitly inspected project snapshot.
 use super::git::{bare, prepare_repo, refresh, GitWorktrees};
 use super::{dir, existing_dir, sandbox, Lock};
-use sleek_core::workspace::{Inspected, Project, ProjectRead, SearchMatch, SearchResults};
+use sleek_core::workspace::{
+    Inspected, Project, ProjectRead, SearchMatch, SearchResults, TaskSnapshotRead,
+};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -28,40 +30,7 @@ impl ProjectRead for GitWorktrees {
 
     fn read(&self, project: &Project, commit: &str, path: &str) -> Result<String, String> {
         let repo = checked_snapshot(&self.home, project, commit)?;
-        let entry = capture(
-            local(&repo).arg("--literal-pathspecs").args([
-                "ls-tree",
-                "--full-tree",
-                "-z",
-                commit,
-                "--",
-                path,
-            ]),
-            "find the file in the pinned snapshot",
-            MAX_PATH_BYTES + 100,
-        )?;
-        let blob = regular_blob(&entry, path)?;
-        let bytes = capture(
-            local(&repo).args(["cat-file", "-s", blob]),
-            "check Git blob size",
-            32,
-        )?;
-        let size = std::str::from_utf8(&bytes)
-            .ok()
-            .and_then(|s| s.trim().parse::<usize>().ok())
-            .ok_or("invalid Git blob size")?;
-        if size > MAX_TEXT_BYTES {
-            return Err("file exceeds the 1 MiB read limit".into());
-        }
-        let body = capture(
-            local(&repo).args(["cat-file", "blob", blob]),
-            "read Git blob",
-            MAX_TEXT_BYTES,
-        )?;
-        if body.len() != size || body.contains(&0) {
-            return Err("path is not a readable UTF-8 text file".into());
-        }
-        String::from_utf8(body).map_err(|_| "path is not a readable UTF-8 text file".into())
+        read_blob(&repo, commit, path)
     }
 
     fn search(
@@ -114,6 +83,60 @@ impl ProjectRead for GitWorktrees {
     }
 }
 
+impl TaskSnapshotRead for GitWorktrees {
+    fn read_task_tip(
+        &self,
+        project: &Project,
+        branch: &str,
+        commit: &str,
+        path: &str,
+    ) -> Result<String, String> {
+        let repo = snapshot_repo(&self.home, project)?.ok_or("missing managed project cache")?;
+        let reference = format!("refs/heads/{branch}");
+        if !full_hash(commit) || object(&repo, &reference).as_deref() != Ok(commit) {
+            return Err("commit is not the exact tip of this managed task branch".into());
+        }
+        read_blob(&repo, commit, path)
+    }
+}
+
+fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<String, String> {
+    let entry = capture(
+        local(repo).arg("--literal-pathspecs").args([
+            "ls-tree",
+            "--full-tree",
+            "-z",
+            commit,
+            "--",
+            path,
+        ]),
+        "find the file in the pinned snapshot",
+        MAX_PATH_BYTES + 100,
+    )?;
+    let blob = regular_blob(&entry, path)?;
+    let bytes = capture(
+        local(repo).args(["cat-file", "-s", blob]),
+        "check Git blob size",
+        32,
+    )?;
+    let size = std::str::from_utf8(&bytes)
+        .ok()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .ok_or("invalid Git blob size")?;
+    if size > MAX_TEXT_BYTES {
+        return Err("file exceeds the 1 MiB read limit".into());
+    }
+    let body = capture(
+        local(repo).args(["cat-file", "blob", blob]),
+        "read Git blob",
+        MAX_TEXT_BYTES,
+    )?;
+    if body.len() != size || body.contains(&0) {
+        return Err("path is not a readable UTF-8 text file".into());
+    }
+    String::from_utf8(body).map_err(|_| "path is not a readable UTF-8 text file".into())
+}
+
 fn object(repo: &Path, reference: &str) -> Result<String, String> {
     let output = capture(
         local(repo).args([
@@ -147,17 +170,7 @@ fn checked_snapshot(home: &Path, project: &Project, commit: &str) -> Result<Path
     if !full_hash(commit) {
         return Err(unavailable());
     }
-    let Some(root) = sandbox(home, false)? else {
-        return Err(unavailable());
-    };
-    let projects = root.join("projects");
-    if !existing_dir(&projects)? {
-        return Err(unavailable());
-    }
-    let repo = projects.join(project.id().as_str());
-    if !existing_dir(&repo)? {
-        return Err(unavailable());
-    }
+    let repo = snapshot_repo(home, project)?.ok_or_else(unavailable)?;
     // Resolve once, so a concurrent inspection cannot change the ancestry
     // constraint halfway through this read even if it moves the ref.
     let latest = object(&repo, INSPECTION_HEAD).map_err(|_| unavailable())?;
@@ -175,6 +188,18 @@ fn checked_snapshot(home: &Path, project: &Project, commit: &str) -> Result<Path
         Some(1) => Err(unavailable()),
         _ => Err(format!("cannot verify inspection ancestry (Git {status})")),
     }
+}
+
+fn snapshot_repo(home: &Path, project: &Project) -> Result<Option<PathBuf>, String> {
+    let Some(root) = sandbox(home, false)? else {
+        return Ok(None);
+    };
+    let projects = root.join("projects");
+    if !existing_dir(&projects)? {
+        return Ok(None);
+    }
+    let repo = projects.join(project.id().as_str());
+    Ok(existing_dir(&repo)?.then_some(repo))
 }
 
 fn regular_blob<'a>(entry: &'a [u8], path: &str) -> Result<&'a str, String> {

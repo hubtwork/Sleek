@@ -6,6 +6,7 @@ use sleek_core::workspace::{
     CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, Project, Source,
     Workspace,
 };
+use std::path::Path;
 
 const SKILL: &str = include_str!("../skills/workspace/SKILL.md");
 
@@ -74,17 +75,20 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
     }
 }
 
+pub(super) fn service(home: &Path) -> Workspace<TomlRegistry, GitWorktrees> {
+    Workspace::new(
+        TomlRegistry::new(home.to_path_buf()),
+        GitWorktrees::new(home.to_path_buf()),
+        home.join("sandbox").join("worktrees"),
+    )
+}
+
 fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestError> {
     let home = super::sleek_home()?;
     if home.to_str().is_none() {
         return Err("Sleek Home path must be UTF-8 for workspace JSON".into());
     }
-    let worktrees = home.join("sandbox").join("worktrees");
-    let service = Workspace::new(
-        TomlRegistry::new(home.clone()),
-        GitWorktrees::new(home.clone()),
-        worktrees,
-    );
+    let service = service(&home);
     match (command, args) {
         ("project", [action]) if action == "list" => {
             let projects = service.projects()?;

@@ -1,6 +1,7 @@
 mod attach;
 mod dashboard;
 mod observability;
+mod verify;
 mod workspace;
 
 use sleek_adapters::Agent;
@@ -33,6 +34,7 @@ Usage:
   sleek workspace list [<project-id>] [--json]
   sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]
   sleek workspace skill
+  sleek verify unchanged <project-id> <task-id> <reference-commit> <task-commit> <path> [--json]
   sleek events [--limit N] [--json]
   sleek stats [--json]
   sleek dashboard [--no-browser]
@@ -76,6 +78,7 @@ fn run(args: &[String]) -> Result<(), String> {
         [command, rest @ ..] if matches!(command.as_str(), "project" | "workspace") => {
             workspace::run(command, rest)?;
         }
+        [command, rest @ ..] if command == "verify" => verify::run(rest)?,
         [command] if command == "setup" => {
             setup_home()?;
             attach::sync_if_attached();

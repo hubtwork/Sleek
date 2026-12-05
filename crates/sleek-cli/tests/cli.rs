@@ -718,6 +718,89 @@ fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
 }
 
 #[test]
+fn verify_unchanged_reports_only_the_queried_managed_commit() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let inspected = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    let reference = inspected["commit"].as_str().unwrap();
+    let path = workspace_fixture(&fixture, "proof");
+    fs::write(path.join("notes.md"), "first candidate").unwrap();
+    fixture_git(&path, &["add", "notes.md"]);
+    fixture_git(&path, &["commit", "-m", "Change another file"]);
+    let candidate = fixture_git(&path, &["rev-parse", "HEAD"]);
+    let verify = |task: &str, commit: &str, name: &str| {
+        fixture.run(&[
+            "verify",
+            "unchanged",
+            "demo",
+            task,
+            reference,
+            commit,
+            name,
+            "--json",
+        ])
+    };
+    let passed = json_success(verify("proof", &candidate, "tracked.txt"));
+    assert_eq!(
+        passed,
+        serde_json::json!({
+            "check": "unchanged-text-v1",
+            "scope": "task_commit",
+            "project": "demo",
+            "task": "proof",
+            "commit": candidate,
+            "reference_commit": reference,
+            "path": "tracked.txt",
+            "outcome": "passed",
+            "detail": null
+        })
+    );
+
+    fixture_git(
+        &path,
+        &["update-index", "--assume-unchanged", "tracked.txt"],
+    );
+    fs::write(path.join("tracked.txt"), "dirty but hidden").unwrap();
+    assert!(fixture_git(&path, &["status", "--porcelain"]).is_empty());
+    assert_eq!(
+        json_success(verify("proof", &candidate, "tracked.txt")),
+        passed
+    );
+    assert_eq!(text_at(&path.join("tracked.txt")), "dirty but hidden");
+
+    fixture_git(
+        &path,
+        &["update-index", "--no-assume-unchanged", "tracked.txt"],
+    );
+    let changed = fixture_commit(&path, "different committed text");
+    for (task, commit, file, expected) in [
+        ("proof", changed.as_str(), "tracked.txt", "failed"),
+        ("proof", candidate.as_str(), "tracked.txt", "not_verified"),
+        (
+            "not-a-task",
+            changed.as_str(),
+            "tracked.txt",
+            "not_verified",
+        ),
+        ("proof", changed.as_str(), "missing.txt", "not_verified"),
+    ] {
+        let output = verify(task, commit, file);
+        assert!(!output.status.success(), "{expected} must be nonzero");
+        let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(result["outcome"], expected);
+        assert_eq!(result["commit"], commit);
+    }
+    let restored = fixture_commit(&path, "first");
+    assert_eq!(
+        json_success(verify("proof", &restored, "tracked.txt"))["commit"],
+        restored
+    );
+    assert_eq!(fixture_git(&source, &["rev-parse", "HEAD"]), reference);
+    assert!(fixture_git(&source, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
 fn workspace_expected_base_rejects_drift_without_changing_the_cleanup_baseline() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
