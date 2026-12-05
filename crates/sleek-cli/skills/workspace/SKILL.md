@@ -45,14 +45,14 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   exact task, run the same command without `--dry-run`. Report the result and
   that the task branch is retained. Do not close or push merely because a
   session is ending.
+- **If approval is required:** `approval_required` means clean but locally
+  unshared history. Prefer integrating and refreshing the baseline. If the
+  user wants to retain a branch that may be the only verified copy, preview
+  with `--keep-unshared --dry-run` and confirm the exact task and branch
+  before applying. A ready preview is not approval.
 - **If blocked:** Preserve the workspace, give the reason and the next safe
   action. If files are in the way, ask the user what should be retained before
   applying any change. If locked or inconsistent, report it and leave it for
   repair. Never force removal, prune registrations, or manually delete files
-  or worktrees to bypass a check. If commits are not reachable from the last
-  fetched baseline, integrate through the normal project workflow; opening a
-  different task can refresh the baseline. A squash merge may not make the
-  original commits reachable. If needed, preview with `--keep-unshared --dry-run`
-  and explain that the retained local branch may be the only verified copy.
-  Apply `--keep-unshared` only after separate confirmation for that exact task
-  and local branch. It does not bypass any file, lock, or ownership guard.
+  or worktrees to bypass a check. `--keep-unshared` does not bypass any file,
+  lock, or ownership guard.

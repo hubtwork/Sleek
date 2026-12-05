@@ -29,6 +29,13 @@ opens nothing, does not create a task branch, and leaves the cleanup baseline
 unchanged. Refresh inspection and resolve the decision again before retrying.
 Without this option, opening uses the latest fetched base as usual.
 
+For `workspace close --json`, `decision: "allowed"` on a preview says the
+safety checks passed; it does not authorize deletion. Errors keep their
+existing exit status and message. A typed refusal includes `error.decision`
+and `error.reason`: `approval_required` means clean but unshared commits
+(`unshared_commits`); `blocked` means a safety check prevents close. Ordinary
+operational errors have neither field.
+
 Sleek refuses to close a locked or inconsistent worktree and protects staged,
 modified, untracked, and ignored files anywhere in the checkout. Sparse indexes,
 assume-unchanged paths and submodules are not supported by close. The code is not protection against concurrent

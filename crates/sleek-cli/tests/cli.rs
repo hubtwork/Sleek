@@ -637,40 +637,79 @@ fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
     let source = fixture_repo(&fixture.0);
     register_fixture(&fixture, &source);
     let path = workspace_fixture(&fixture, "only-local");
+    let control = PathBuf::from(fixture_git(&path, &["rev-parse", "--absolute-git-dir"]));
     let tip = fixture_commit(&path, "unshared");
-    let preview = json_success(fixture.run(&[
-        "workspace",
-        "close",
-        "demo",
-        "only-local",
-        "--keep-unshared",
-        "--dry-run",
-        "--json",
-    ]));
+    let close_with_trace = |case: &str, flags: &[&str]| {
+        let trace = fixture.0.join(format!("{case}.jsonl"));
+        let output = fixture
+            .command()
+            .env("SLEEK_OBSERVABILITY", "off")
+            .env("GIT_TRACE2_EVENT", &trace)
+            .args(["workspace", "close", "demo", "only-local"])
+            .args(flags)
+            .arg("--json")
+            .output()
+            .unwrap();
+        let starts = text_at(&trace)
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|row| row["event"] == "start")
+            .collect::<Vec<_>>();
+        assert!(
+            !starts.is_empty(),
+            "trace must record real Git subprocesses"
+        );
+        let removals = starts
+            .iter()
+            .filter(|row| {
+                row["argv"].as_array().is_some_and(|args| {
+                    args.windows(2)
+                        .any(|a| a[0] == "worktree" && a[1] == "remove")
+                })
+            })
+            .count();
+        (output, removals)
+    };
+    let body =
+        |output: &Output| serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap();
+    let (needs_ack, removals) = close_with_trace("unshared", &[]);
+    assert!(!needs_ack.status.success());
+    let refusal = body(&needs_ack);
+    assert_eq!(refusal["error"]["code"], "workspace_request_failed");
+    assert_eq!(refusal["error"]["decision"], "approval_required");
+    assert_eq!(refusal["error"]["reason"], "unshared_commits");
+    assert_eq!(removals, 0);
+    assert!(control.is_dir() && path.join(".git").is_file());
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), tip);
+
+    let (preview, removals) = close_with_trace("preview", &["--keep-unshared", "--dry-run"]);
+    let preview = json_success(preview);
+    assert_eq!(preview["decision"], "allowed");
+    assert_eq!(preview["status"], "ready");
     assert_eq!(preview["unshared_history"], true);
-    let outside = path.join("user-file.txt");
-    fs::write(&outside, "do not discard").unwrap();
-    let blocked = fixture.run(&[
-        "workspace",
-        "close",
-        "demo",
-        "only-local",
-        "--keep-unshared",
-    ]);
+    assert_eq!(removals, 0);
+    assert!(control.is_dir() && path.join(".git").is_file());
+
+    let user_file = path.join("user-file.txt");
+    fs::write(&user_file, "do not discard").unwrap();
+    let (blocked, removals) = close_with_trace("dirty", &["--keep-unshared"]);
     assert!(!blocked.status.success());
-    assert_eq!(text_at(&outside), "do not discard");
-    assert!(path.join(".git").is_file());
-    fs::remove_file(outside).unwrap();
-    let closed = json_success(fixture.run(&[
-        "workspace",
-        "close",
-        "demo",
-        "only-local",
-        "--keep-unshared",
-        "--json",
-    ]));
+    let refusal = body(&blocked);
+    assert_eq!(refusal["error"]["decision"], "blocked");
+    assert_eq!(refusal["error"]["reason"], "local_files");
+    assert_eq!(removals, 0);
+    assert_eq!(text_at(&user_file), "do not discard");
+    assert!(control.is_dir() && path.join(".git").is_file());
+
+    fs::remove_file(user_file).unwrap();
+    let (closed, removals) = close_with_trace("apply", &["--keep-unshared"]);
+    let closed = json_success(closed);
+    assert_eq!(closed["decision"], "allowed");
+    assert_eq!(closed["status"], "closed");
     assert_eq!(closed["unshared_history"], true);
+    assert_eq!(removals, 1);
     assert!(!path.exists());
+    assert!(!control.exists());
     let repo = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
     assert_eq!(
         fixture_git(&repo, &["rev-parse", "refs/heads/sleek/only-local"]),
