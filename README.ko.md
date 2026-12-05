@@ -8,9 +8,7 @@
   <p><a href="README.md">English</a> · <strong>한국어</strong></p>
 </div>
 
-Sleek은 이미 쓰고 있는 코딩 에이전트에 공통 저장소 워크플로와 작업별 Git 워크트리를
-제공합니다. 작업을 시작하는 방식을 한 번 정하고, Codex·Claude Code·Gemini CLI가
-같은 프로젝트 지침을 참조하도록 연결하세요.
+Sleek은 이미 쓰고 있는 코딩 에이전트에 공통 저장소 워크플로와 작업별 Git 워크트리를 제공합니다. 작업을 시작하는 방식을 한 번 정하고, Codex·Claude Code·Gemini CLI가 같은 프로젝트 지침을 참조하도록 연결하세요.
 
 **[설치](#설치)** · **[작업 하나 열어보기](#작업-하나-열어보기)** · **[릴리스](https://github.com/hubtwork/Sleek/releases)** · **[기여](CONTRIBUTING.ko.md)**
 
@@ -24,25 +22,14 @@ sleek --version
 sleek setup --dry-run
 ```
 
-미리보기에서 Sleek이 찾은 로컬 에이전트 프로필을 확인하세요. 하나만 연결하려면
-`sleek setup --apply --agent codex`를 실행하세요. Claude Code나 Gemini CLI라면
-`codex` 대신 `claude` 또는 `gemini`를 지정합니다. `--agent`를 생략하면 발견한
-프로필을 모두 연결합니다. 프로필이 보이지 않으면 에이전트를 한 번 실행한 뒤
-다시 미리 보고, 연결한 뒤에는 새 세션을 여세요.
+미리보기에서 Sleek이 찾은 로컬 에이전트 프로필을 확인하세요. 하나만 연결하려면 `sleek setup --apply --agent codex`를 실행하세요. Claude Code나 Gemini CLI라면 `codex` 대신 `claude` 또는 `gemini`를 지정합니다. `--agent`를 생략하면 발견한 프로필을 모두 연결합니다. 프로필이 보이지 않으면 에이전트를 한 번 실행한 뒤 다시 미리 보고, 연결한 뒤에는 새 세션을 여세요.
 
-Homebrew는 실행 파일만 설치합니다. 에이전트는 연결을 직접 적용할 때만 변경되며,
-Sleek이 관리하는 구간 밖의 텍스트와 에이전트의 설정·권한은 그대로 유지됩니다.
-업그레이드 뒤에는 `sleek sync`로 이미 승인한 연결을 갱신할 수 있습니다.
-`sleek doctor`는 디스크에 있는 설정 상태만 보여줍니다.
+Homebrew는 실행 파일만 설치합니다. 에이전트는 연결을 직접 적용할 때만 변경되며, Sleek이 관리하는 구간 밖의 텍스트와 에이전트의 설정·권한은 그대로 유지됩니다. 업그레이드 뒤에는 `sleek sync`로 이미 승인한 연결을 갱신할 수 있습니다. `sleek doctor`는 디스크에 있는 설정 상태만 보여줍니다. 별도 프로필 경로는 `--agent <id> --profile <absolute-directory>`로 지정하세요.
 
 <details>
 <summary>미리 빌드된 실행 파일과 소스 설치</summary>
 
-[GitHub 릴리스](https://github.com/hubtwork/Sleek/releases)에서 운영체제와 아키텍처에
-맞는 압축 파일을 고르세요. 압축을 풀기 전에 SHA-256 해시를 릴리스의 `SHA256SUMS`와
-비교합니다. macOS에서는 `shasum -a 256 <archive>`, Linux에서는 `sha256sum <archive>`,
-PowerShell에서는 `Get-FileHash <archive> -Algorithm SHA256`을 사용합니다.
-`sleek`(Windows에서는 `sleek.exe`)을 `~/.sleek/bin`에 놓고 PATH에 추가하세요.
+[GitHub 릴리스](https://github.com/hubtwork/Sleek/releases)에서 운영체제와 아키텍처에 맞는 압축 파일을 고르세요. 압축을 풀기 전에 SHA-256 해시를 릴리스의 `SHA256SUMS`와 비교합니다. macOS에서는 `shasum -a 256 <archive>`, Linux에서는 `sha256sum <archive>`, PowerShell에서는 `Get-FileHash <archive> -Algorithm SHA256`을 사용합니다. `sleek`(Windows에서는 `sleek.exe`)을 `~/.sleek/bin`에 놓고 PATH에 추가하세요.
 
 Rust와 Cargo를 설치했다면 Sleek 저장소를 체크아웃한 곳에서 소스로 설치할 수 있습니다.
 
@@ -51,8 +38,7 @@ cargo install --locked --path crates/sleek-cli --root "$HOME/.sleek"
 export PATH="$HOME/.sleek/bin:$PATH"
 ```
 
-Windows에서는 PowerShell에서 Cargo 명령을 실행하고, 위의 `export` 명령 대신
-`$HOME\.sleek\bin`을 사용자 PATH에 추가하세요.
+Windows에서는 PowerShell에서 Cargo 명령을 실행하고, 위의 `export` 명령 대신 `$HOME\.sleek\bin`을 사용자 PATH에 추가하세요.
 
 </details>
 
@@ -75,9 +61,7 @@ sleek project add demo --description "Demo app" --local "$PWD" --branch main
 sleek workspace open demo fix-typo --json
 ```
 
-반환된 `path`에서 수정하거나 테스트하고, 에이전트 세션도 그 경로에서 시작하세요.
-원격 프로젝트는 작업을 열기 전에 기본 브랜치를 다시 찾아 최신 커밋을 가져옵니다.
-갱신에 실패하면 오래된 커밋으로 몰래 열지 않습니다. Git은 필요하지만 워크트리에 GitHub CLI는 필요하지 않습니다.
+반환된 `path`에서 수정하거나 테스트하고, 에이전트 세션도 그 경로에서 시작하세요. 원격 프로젝트는 작업을 열기 전에 기본 브랜치를 다시 찾아 최신 커밋을 가져옵니다. 갱신에 실패하면 오래된 커밋으로 몰래 열지 않습니다. Git은 필요하지만 워크트리에 GitHub CLI는 필요하지 않습니다.
 
 **리뷰한 뒤 직접 정리합니다.** 변경을 프로젝트의 일반 PR 절차로 반영했으면 작업 폴더에서
 나와 `sleek workspace close demo fix-typo --dry-run --json`으로 정리를 미리 확인하세요.
@@ -93,13 +77,8 @@ sleek workspace open demo fix-typo --json
 | [커밋 기준 조회](docs/project-inspection.ko.md) | 워크트리를 열지 않고 등록 프로젝트의 고정된 커밋을 읽고 검색합니다. |
 | [로컬 작업 기록](docs/observability.ko.md) | 관측 대상인 Sleek 작업의 결과를 로컬에 기록하고 `sleek dashboard`에서 보여줍니다. 에이전트 대화나 전체 명령 이력을 기록하지는 않습니다. |
 
-Sleek은 모델을 직접 실행하거나 에이전트의 승인 절차를 우회하지 않습니다. 지침은
-작업을 안내하지만, 에이전트가 실제로 읽고 따랐는지 증명하지는 않습니다.
-Git 워크트리는 프로세스 샌드박스가 아니며, 저장소 정책은 CI나 브랜치 보호를
-대체하지 않습니다. 모델 공급자의 SDK나 API 키, 별도 서버는 필요하지 않습니다.
+Sleek은 모델을 직접 실행하거나 에이전트의 승인 절차를 우회하지 않습니다. 지침은 작업을 안내하지만, 에이전트가 실제로 읽고 따랐는지 증명하지는 않습니다. Git 워크트리는 프로세스 샌드박스가 아니며, 저장소 정책은 CI나 브랜치 보호를 대체하지 않습니다. 모델 공급자의 SDK나 API 키, 별도 서버는 필요하지 않습니다.
 
-사용자 기본 지침은 `~/.sleek/workflow.md`에 있습니다. 기본 지침을 바꿔도 기존
-프로젝트의 정책은 그대로입니다. 이미 제공하는 기능과 앞으로의 계획은
-[아키텍처와 로드맵](docs/architecture.ko.md)에서 확인하세요.
+사용자 기본 지침은 `~/.sleek/workflow.md`에 있습니다. 기본 지침을 바꿔도 기존 프로젝트의 정책은 그대로입니다. 이미 제공하는 기능과 앞으로의 계획은 [아키텍처와 로드맵](docs/architecture.ko.md)에서 확인하세요.
 
 **[기여 가이드](CONTRIBUTING.ko.md)** · **[보안 정책](SECURITY.ko.md)** · **[MIT 라이선스](LICENSE)**
