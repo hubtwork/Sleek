@@ -50,9 +50,7 @@ Windows에서는 PowerShell에서 Cargo 명령을 실행하고, 위의 `export` 
 sleek init all
 ```
 
-`.sleek/workflow.md`를 수정한 뒤 팀에서 쓰는 지침 파일(`AGENTS.md`, `CLAUDE.md`,
-`GEMINI.md`)과 함께 커밋하세요. 이미 있는 지침 파일은 덮어쓰지 않습니다.
-필요하면 `sleek render claude` 등으로 형식을 미리 보고 참조를 직접 추가하세요.
+`.sleek/workflow.md`를 수정한 뒤 팀에서 쓰는 지침 파일(`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`)과 함께 커밋하세요. 이미 있는 지침 파일은 덮어쓰지 않습니다. 필요하면 `sleek render claude` 등으로 형식을 미리 보고 참조를 직접 추가하세요.
 
 **작업을 별도 워크트리에서 엽니다.** 예시의 기준 브랜치 이름은 실제 저장소에 맞춰 바꾸세요.
 
