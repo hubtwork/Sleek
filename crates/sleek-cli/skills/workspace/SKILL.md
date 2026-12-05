@@ -29,6 +29,9 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   a unique lowercase task ID and run
   `sleek workspace open <project-id> <task-id> --json`. Use the returned
   absolute path for edits and tests, and read its repository instructions first.
+  If a decision was selected at a pinned commit, pass `--expect-base <commit>`
+  before `--json`. On mismatch, refresh the inspection and resolve the decision
+  again; do not retry by dropping the guard.
   Do not modify the original checkout.
 - **List:** Run `sleek workspace list [<project-id>] --json` to find managed
   tasks. Display their task IDs and branches. For a listing-only request, stop

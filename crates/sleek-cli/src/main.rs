@@ -29,7 +29,7 @@ Usage:
   sleek project search <project-id> <commit> <literal> [--limit N] [--json]
   sleek project github <project-id> [--json]
   Add optional --github-host <hostname> --github-repo <owner/repo> to project add.
-  sleek workspace open <project-id> <task-id> [--json]
+  sleek workspace open <project-id> <task-id> [--expect-base <commit>] [--json]
   sleek workspace list [<project-id>] [--json]
   sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]
   sleek workspace skill

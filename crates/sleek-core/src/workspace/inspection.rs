@@ -109,7 +109,7 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
     }
 }
 
-fn check_commit(commit: &str) -> Result<(), String> {
+pub(super) fn check_commit(commit: &str) -> Result<(), String> {
     if !matches!(commit.len(), 40 | 64)
         || !commit
             .bytes()

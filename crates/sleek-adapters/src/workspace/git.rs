@@ -144,8 +144,47 @@ pub(super) fn refresh(repo: &Path, project: &Project, destination: &str) -> Resu
     Ok(reference)
 }
 
+fn prepare_open_base<'a>(
+    repo: &Path,
+    project: &Project,
+    expected: Option<&'a str>,
+) -> Result<&'a str, String> {
+    const BASE: &str = "refs/heads/sleek-base";
+    const CANDIDATE: &str = "refs/sleek/open-candidate";
+    let Some(expected) = expected else {
+        refresh(repo, project, BASE)?;
+        return Ok(BASE);
+    };
+
+    refresh(repo, project, CANDIDATE)?;
+    let actual = run(
+        bare(repo).args(["show-ref", "--verify", "--hash", CANDIDATE]),
+        "resolve the freshly fetched baseline",
+    )?;
+    let actual = std::str::from_utf8(&actual)
+        .map_err(|_| "invalid Git commit hash")?
+        .trim();
+    if actual != expected {
+        return Err(format!(
+            "workspace base changed: expected {expected}, found {actual}; inspect the project again before opening"
+        ));
+    }
+
+    run(
+        bare(repo).args(["update-ref", BASE, expected]),
+        "record the verified workspace baseline",
+    )?;
+    Ok(expected)
+}
+
 impl WorkspaceGit for GitWorktrees {
-    fn open(&self, project: &Project, branch: &str, path: &Path) -> Result<(), String> {
+    fn open(
+        &self,
+        project: &Project,
+        branch: &str,
+        path: &Path,
+        expected_base: Option<&str>,
+    ) -> Result<(), String> {
         let root = sandbox(&self.home, true)?.ok_or("missing sandbox directory")?;
         let id = project.id().as_str();
         let projects = root.join("projects");
@@ -167,7 +206,7 @@ impl WorkspaceGit for GitWorktrees {
         }
 
         let repo = prepare_repo(&projects, id)?;
-        refresh(&repo, project, "refs/heads/sleek-base")?;
+        let start = prepare_open_base(&repo, project, expected_base)?;
 
         let mut no_hooks = OsString::from("core.hooksPath=");
         no_hooks.push(repo.join("sleek-disabled-hooks"));
@@ -184,7 +223,7 @@ impl WorkspaceGit for GitWorktrees {
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .args(["worktree", "add", "-b", branch, "--"])
                 .arg(path)
-                .arg("refs/heads/sleek-base"),
+                .arg(start),
             "create the task worktree",
         )?;
         Ok(())
