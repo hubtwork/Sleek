@@ -36,8 +36,11 @@ users. See the [architecture](docs/architecture.md) and [contribution guide](CON
 
 ## Pull requests and evidence
 
-- Use a topic branch and a PR against `main`. Never push directly or force-push
-  to `main`. Require the existing CI gate before merge.
+- Submit one independently reviewable change per topic PR and state its acceptance
+  criteria. Target `develop` and squash merge after **CI gate** passes.
+- Only a same-repository `develop` → `main` release candidate (RC) PR may advance
+  `main`; use a merge commit, not squash or rebase. Never push directly or
+  force-push to either protected branch. An ordinary PR is not a release unit.
 - Every PR, including documentation-only changes, must run an end-to-end
   check on its final revision and include an image of the actual result in its
   PR body. For docs-only or non-runtime changes, run the existing CLI E2E smoke
