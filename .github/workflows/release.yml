@@ -39,6 +39,8 @@ jobs:
       - name: Bind release to the exact RC merge
         id: version
         shell: bash
+        env:
+          RC_PUBLISH_ENABLED: ${{ vars.SLEEK_ENABLE_RC_PUBLISH }}
         run: bash scripts/validate_release_candidate.sh
 
   build:
@@ -129,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'pull_request_target' && needs.validate.outputs.publish == 'true'
+    if: github.event_name == 'pull_request_target' && vars.SLEEK_ENABLE_RC_PUBLISH == 'true' && needs.validate.outputs.publish == 'true'
     needs: [validate, package]
     runs-on: ubuntu-24.04
     permissions:

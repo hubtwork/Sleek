@@ -54,20 +54,26 @@ class ReleaseCandidateTest(unittest.TestCase):
                 },
             }
 
-            def invoke(event="pull_request_target", ref="refs/heads/main", sha=merged):
+            def invoke(event="pull_request_target", ref="refs/heads/main", sha=merged,
+                       enabled="true"):
                 event_file.write_text(json.dumps(payload), encoding="utf-8")
                 output.unlink(missing_ok=True)
                 result = subprocess.run(
                     ["bash", str(CHECK)], cwd=repo, capture_output=True, text=True,
                     env={**os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref,
                          "GITHUB_SHA": sha, "GITHUB_REPOSITORY": REPO,
-                         "GITHUB_EVENT_PATH": str(event_file), "GITHUB_OUTPUT": str(output)},
+                         "GITHUB_EVENT_PATH": str(event_file), "GITHUB_OUTPUT": str(output),
+                         "RC_PUBLISH_ENABLED": enabled},
                 )
                 return result, output.read_text() if output.exists() else ""
 
             result, proof = invoke()
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(proof, f"tag=v0.1.1\ncommit={merged}\npublish=true\n")
+
+            result, proof = invoke(enabled="")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(proof, f"tag=v0.1.1\ncommit={merged}\npublish=false\n")
 
             result, proof = invoke(event="workflow_dispatch", ref="refs/heads/develop")
             self.assertEqual(result.returncode, 0, result.stderr)

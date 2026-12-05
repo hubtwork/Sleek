@@ -28,7 +28,11 @@ case "$GITHUB_EVENT_NAME" in
     [[ "$merge" == "$commit" && -n "$first" && "$second" == "$rc_head" && -z "$extra" ]] ||
       reject "RC promotion must use a merge commit whose second parent is the RC head."
     git merge-base --is-ancestor HEAD origin/main || reject "RC merge is not in origin/main."
-    publish=true
+    if [[ "${RC_PUBLISH_ENABLED:-}" == true ]]; then
+      publish=true
+    else
+      echo "Validated RC; publication is not enabled. Building package evidence only."
+    fi
     ;;
   *) reject "Unsupported release event." ;;
 esac
