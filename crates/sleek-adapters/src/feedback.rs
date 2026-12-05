@@ -2,7 +2,7 @@
 
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
-use sleek_core::feedback::{Entry, Id, MAX_ENTRIES};
+use sleek_core::feedback::{Category, Entry, Id, MAX_ENTRIES};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -32,23 +32,41 @@ impl Inbox {
         Self(home)
     }
 
-    pub fn add(&self, entry: &Entry) -> io::Result<()> {
+    pub fn add(&self, category: Category, timestamp_unix_ms: u64) -> io::Result<Id> {
+        self.add_with_id_source(category, timestamp_unix_ms, || {
+            let mut bytes = [0; 16];
+            getrandom::getrandom(&mut bytes).map_err(io::Error::other)?;
+            Ok(Id::from_bytes(bytes))
+        })
+    }
+
+    fn add_with_id_source(
+        &self,
+        category: Category,
+        timestamp_unix_ms: u64,
+        mut next_id: impl FnMut() -> io::Result<Id>,
+    ) -> io::Result<Id> {
         let root = self
             .root(true)?
             .ok_or_else(|| io::Error::other("feedback inbox unavailable"))?;
         let _lock = Lock::acquire(&root)?;
-        let path = entry_path(&root, &entry.id);
-        if present(&path)? {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "feedback ID collision",
-            ));
-        }
         if ids(&root)?.len() >= MAX_ENTRIES {
             return Err(io::Error::other(
                 "feedback inbox is full; remove an entry before adding another",
             ));
         }
+
+        let mut available = None;
+        for _ in 0..8 {
+            let id = next_id()?;
+            let path = entry_path(&root, &id);
+            if !present(&path)? {
+                available = Some((id, path));
+                break;
+            }
+        }
+        let (id, path) =
+            available.ok_or_else(|| io::Error::other("could not allocate a unique feedback ID"))?;
 
         let pending = root.join(".incoming");
         // Only this lock's owner uses the staging file. A failed prior write was
@@ -64,8 +82,8 @@ impl Inbox {
                 &mut file,
                 &Record {
                     schema_version: SCHEMA_VERSION,
-                    timestamp_unix_ms: entry.timestamp_unix_ms,
-                    category: entry.category.as_str().into(),
+                    timestamp_unix_ms,
+                    category: category.as_str().into(),
                 },
             )
             .map_err(io::Error::other)?;
@@ -77,7 +95,7 @@ impl Inbox {
         if result.is_err() {
             let _ = fs::remove_file(&pending);
         }
-        result
+        result.map(|()| id)
     }
 
     pub fn snapshot(&self) -> io::Result<Snapshot> {
@@ -89,14 +107,17 @@ impl Inbox {
             return Ok(result);
         };
         let _lock = Lock::acquire(&root)?;
-        let mut ids = ids(&root)?;
-        ids.sort_unstable_by(|lhs, rhs| rhs.cmp(lhs));
-        for id in ids {
+        for id in ids(&root)? {
             match read_entry(&root, id) {
                 Ok(entry) => result.entries.push(entry),
                 Err(_) => result.skipped += 1,
             }
         }
+        result.entries.sort_unstable_by(|lhs, rhs| {
+            rhs.timestamp_unix_ms
+                .cmp(&lhs.timestamp_unix_ms)
+                .then_with(|| lhs.id.cmp(&rhs.id))
+        });
         Ok(result)
     }
 
@@ -260,5 +281,54 @@ impl Lock {
 impl Drop for Lock {
     fn drop(&mut self) {
         let _ = FileExt::unlock(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handles_are_independent_of_clock_and_collision_does_not_replace_feedback() {
+        let mut random = [0; 16];
+        getrandom::getrandom(&mut random).unwrap();
+        let fixture = std::env::temp_dir().join(format!(
+            "sleek-feedback-{}",
+            Id::from_bytes(random).as_str()
+        ));
+        fs::create_dir(&fixture).unwrap();
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(fixture.clone());
+        let inbox = Inbox::new(fixture);
+        let timestamp = 77;
+        let first = inbox
+            .add_with_id_source(Category::Other, timestamp, || Ok(Id::from_bytes([255; 16])))
+            .unwrap();
+        let mut entropy = [255, 1].into_iter();
+        let second = inbox
+            .add_with_id_source(Category::ToolFriction, timestamp, || {
+                Ok(Id::from_bytes([entropy.next().unwrap(); 16]))
+            })
+            .unwrap();
+        assert_ne!(first, second);
+        let newest = inbox
+            .add_with_id_source(Category::ContextMissing, timestamp + 1, || {
+                Ok(Id::from_bytes([0; 16]))
+            })
+            .unwrap();
+        let entries = inbox.snapshot().unwrap().entries;
+        assert_eq!(
+            entries.iter().map(|e| &e.id).collect::<Vec<_>>(),
+            [&newest, &second, &first]
+        );
+        assert_eq!(entries[2].category, Category::Other);
+        assert_eq!(entries[1].timestamp_unix_ms, timestamp);
+        assert!(inbox.remove(&second).unwrap());
+        assert_eq!(inbox.snapshot().unwrap().entries.len(), 2);
     }
 }

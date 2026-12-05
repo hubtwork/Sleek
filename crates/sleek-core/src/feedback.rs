@@ -46,8 +46,8 @@ impl FromStr for Category {
 pub struct Id(String);
 
 impl Id {
-    pub fn from_instant(unix_ns: u128) -> Self {
-        Self(format!("{unix_ns:032x}"))
+    pub fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(format!("{:032x}", u128::from_be_bytes(bytes)))
     }
 
     pub fn as_str(&self) -> &str {
@@ -76,16 +76,6 @@ pub struct Entry {
     pub id: Id,
     pub timestamp_unix_ms: u64,
     pub category: Category,
-}
-
-impl Entry {
-    pub fn new(category: Category, unix_ms: u64, unix_ns: u128) -> Self {
-        Self {
-            id: Id::from_instant(unix_ns),
-            timestamp_unix_ms: unix_ms,
-            category,
-        }
-    }
 }
 
 /// Manual cleanup; do not silently evict explicit user input.

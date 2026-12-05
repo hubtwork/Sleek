@@ -2,16 +2,19 @@ use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
+        static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let root = std::env::temp_dir().join(format!(
-            "sleek-feedback-{}-{}",
+            "sleek-feedback-{}-{}-{}",
             std::process::id(),
-            now.as_nanos()
+            now.as_nanos(),
+            NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&root).unwrap();
         Self(root)
@@ -99,7 +102,11 @@ fn explicit_feedback_is_local_separate_filterable_and_removable() {
     let all = json(fixture.run(&["feedback", "list", "--json"]));
     assert_eq!(all["schema_version"], 1);
     assert_eq!(all["entries"].as_array().unwrap().len(), 2);
-    assert_eq!(all["entries"][0]["kind"], "tool_friction");
+    assert!(all["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry["kind"] == "tool_friction"));
     assert_eq!(all["skipped"], 0);
     let filtered = json(fixture.run(&["feedback", "list", "--kind", "verification_gap", "--json"]));
     assert_eq!(filtered["entries"].as_array().unwrap().len(), 1);

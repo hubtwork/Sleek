@@ -2,7 +2,7 @@
 
 use serde_json::json;
 use sleek_adapters::feedback::{Inbox, SCHEMA_VERSION};
-use sleek_core::feedback::{Category, Entry, Id};
+use sleek_core::feedback::{Category, Id};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "use sleek feedback add --kind <category>, sleek feedback list [--kind <category>] [--json], or sleek feedback remove <id>";
@@ -17,15 +17,10 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| "feedback was not saved: system clock precedes Unix epoch")?;
-            let entry = Entry::new(
-                category,
-                u64::try_from(now.as_millis()).unwrap_or(u64::MAX),
-                now.as_nanos(),
-            );
-            inbox()?
-                .add(&entry)
+            let id = inbox()?
+                .add(category, u64::try_from(now.as_millis()).unwrap_or(u64::MAX))
                 .map_err(|err| format!("feedback was not saved: {err}"))?;
-            println!("saved {} {}", entry.id.as_str(), category.as_str());
+            println!("saved {} {}", id.as_str(), category.as_str());
         }
         [command, rest @ ..] if command == "list" => {
             let (rest, json_output) = match rest.split_last() {
