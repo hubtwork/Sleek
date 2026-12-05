@@ -18,6 +18,22 @@ users. See the [architecture](docs/architecture.md) and [contribution guide](CON
 - Do not create abstractions for every low-level call or mix unrelated
   refactors into feature changes.
 
+## Code quality
+
+- Write code that explains what it does. Keep a comment only for a non-obvious
+  rationale, invariant, compatibility constraint, or public API contract.
+  Remove comments that repeat the code or describe behavior that no longer exists.
+- Add a test only when it gives distinct protection to an observable behavior,
+  invariant, regression, or boundary. Use the smallest suitable level. Prefer
+  extending an existing test over duplicating its guarantee, and remove tests
+  for behavior that no longer exists.
+- Remove confirmed dead code, stale branches, and unused helpers in the scope
+  of the change. Do not suppress dead-code diagnostics or delete a public or
+  supported platform path solely because one local run did not use it.
+- CI checks declared workspace dependency directions and compiler-detectable
+  dead code. Reviewers still verify that modules hide complexity, comments and
+  tests earn their place, and unused paths are not retained speculatively.
+
 ## Pull requests and evidence
 
 - Use a topic branch and a PR against `main`. Never push directly or force-push
