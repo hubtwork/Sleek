@@ -29,6 +29,17 @@ opens nothing, does not create a task branch, and leaves the cleanup baseline
 unchanged. Refresh inspection and resolve the decision again before retrying.
 Without this option, opening uses the latest fetched base as usual.
 
+For a change that must preserve a tracked text file, run
+`sleek verify unchanged PROJECT TASK REFERENCE_COMMIT TASK_COMMIT PATH --json`.
+Use an inspected reference commit and the full current task-branch tip. This
+built-in check compares committed UTF-8 text bytes (up to 1 MiB per file), does
+not read local edits, and does not run either commit's code. A failed comparison
+or a missing/mismatched input returns a nonzero exit status, with `failed` or
+`not_verified` for a valid request. The result identifies both commits, project,
+task, file and checker version; it is not a test of an application, worktree
+contents, or integration with a newer base. Do not reuse a pass after the
+task head or intended reference changes.
+
 For `workspace close --json`, `decision: "allowed"` on a preview says the
 safety checks passed; it does not authorize deletion. Errors keep their
 existing exit status and message. A typed refusal includes `error.decision`
