@@ -33,11 +33,11 @@ observable behavior. Keep filesystem and agent-specific behavior outside
 
 ## Submit a change
 
-Open a pull request against `main` from a topic branch or fork. Keep the diff
-focused, list what you verified, and call out any compatibility impact. Changes
-to `main` go through PRs, not direct or force pushes. The required **CI gate**
-must pass before merge. Do not include credentials, private prompts, or logs
-from projects you do not have permission to share.
+Open a pull request against `develop` from a topic branch or fork. State one
+reviewable scope, its acceptance criteria, and any compatibility impact. Use
+squash merge after the required **CI gate** passes. Never push directly or
+force-push to `develop` or `main`. Do not include credentials, private prompts,
+or logs from projects you do not have permission to share.
 
 Every PR, including docs-only changes, needs end-to-end verification of its
 final revision and an image of the actual result in the PR body. For
@@ -48,21 +48,32 @@ missing or failing. See [AGENTS.md](AGENTS.md) for repository rules.
 
 ## Release checklist (maintainers)
 
-1. Change the workspace package version in `Cargo.toml` and regenerate
-   `Cargo.lock` in the same PR. Merge that PR after CI passes.
-2. In GitHub Actions, manually run **Release** on `main` to verify all target
-   archives and checksums without publishing.
-3. From GitHub Actions, run **Release** on `main` with **publish** enabled
-   to create the matching version tag and publish. Alternatively push an
-   existing matching `vX.Y.Z` tag. The workflow rejects tags outside `main`.
-4. Check the GitHub release for the per-platform archives, `SHA256SUMS`, and
-   `sleek.rb`. If the tap automation opened a formula PR in
-   `hubtwork/homebrew-tap`, review and merge it. If not, use the attached
-   `sleek.rb` to open the tap PR manually. Confirm the Homebrew installation
-   after the formula is merged. For automatic tap PRs, configure a Sleek
-   Actions secret named `TAP_REPO_TOKEN` with access only to
-   `hubtwork/homebrew-tap` and read/write Contents and Pull requests permissions.
-   Never share the token in a PR or issue.
-5. Run **Homebrew smoke** on `main` with the released version (without the
-   `v`). It installs from the real tap and checks attachment in disposable
-   profiles on macOS and Linux.
+1. Prepare the intended version in `Cargo.toml` and regenerate `Cargo.lock`
+   together in a topic PR to `develop`. A release may include several PRs;
+   merging any of them to `develop` does not publish.
+2. Open a same-repository `develop` → `main` RC PR. List the intended version,
+   included PRs, and install or upgrade acceptance evidence. After the required
+   gate passes, use **Create a merge commit**. **Release** validates the exact
+   two-parent RC merge SHA and tests, builds, and packages that revision.
+   A manual **Release** run on `main` or `develop` is package-only.
+3. For the migration drill, leave the Sleek Actions repository variable
+   `SLEEK_ENABLE_RC_PUBLISH` unset or false. Confirm successful packaging and
+   that publish and tap jobs were skipped. Do not change the release version,
+   create a tag, or publish a release or tap update for this drill. After the
+   transition rules are in place, set `SLEEK_REQUIRE_RC=true` so **CI gate**
+   rejects non-RC PRs to `main`.
+4. For a real RC, maintainers enable publishing only after the drill and branch
+   protections are verified. The workflow publishes the archives, `SHA256SUMS`,
+   and `sleek.rb` and binds the matching version tag to the RC merge SHA.
+   Existing published assets are not replaced. Never initiate a release by
+   pushing a tag: a tag on a historical revision can still select that
+   revision's older workflow. Keep release tag creation protected; verify
+   publisher access before enforcing it.
+5. The release workflow proposes the generated formula on
+   `release/sleek-vX.Y.Z` in `hubtwork/homebrew-tap`. Configure the
+   `TAP_REPO_TOKEN` Actions secret with Contents and Pull requests read/write
+   only for that tap; never log or share it. Require **Sleek tap gate** before
+   promoting the checked formula-only PR, without bypassing protection. If
+   promotion is unavailable, leave the candidate for an authorized maintainer.
+   Confirm the public tap through **Homebrew smoke** on Sleek `main` using the
+   published version without `v`. A GitHub release alone is not Homebrew delivery.
