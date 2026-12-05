@@ -130,6 +130,20 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
                 format!("{project}\t{}\t{}", snapshot.commit, snapshot.baseline),
             ))
         }
+        ("project", [action, project, commit, key]) if action == "decision" => {
+            let decision =
+                service.accepted_decision(&Id::parse(project)?, commit, &Id::parse(key)?)?;
+            Ok((
+                json!({"project":project, "commit":commit, "decision":key,
+                    "anchor":decision.anchor, "path":decision.path, "text":decision.text}),
+                format!(
+                    "{project} {commit} {} → {}\n{}",
+                    decision.anchor,
+                    decision.path,
+                    display_text(&decision.text, true)
+                ),
+            ))
+        }
         ("project", [action, project, commit, path]) if action == "read" => {
             let text = service.read(&Id::parse(project)?, commit, path)?;
             Ok((

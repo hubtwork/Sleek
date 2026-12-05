@@ -34,6 +34,24 @@ unavailable after a history rewrite. It never silently reads a different
 commit. These commands never create a worktree and never read the original
 working tree. They require Git, not GitHub CLI.
 
+## Resolve a named accepted decision
+
+Keep accepted decisions in their existing documents. To select one explicitly,
+commit a single repository-relative document path in
+`.sleek/decisions/<decision-id>.ref`. For example, commit
+`docs/decisions/001-output.md` as the only line in
+`.sleek/decisions/output.ref`. A newer draft does not replace that reference.
+
+```sh
+sleek project decision demo "$COMMIT" output --json
+```
+
+The response includes the exact commit, reference file, document path, and text
+from that same snapshot. Missing or invalid references fail without guessing or
+falling back to the local checkout. The committed reference declares which
+decision the project selected; Sleek does not verify that it was reviewed or
+execute instructions in the document.
+
 ## Optional GitHub identity
 
 Git transfer and GitHub API identity are independent. For example, a Git SSH

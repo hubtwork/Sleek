@@ -679,6 +679,81 @@ fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
 }
 
 #[test]
+fn project_decision_uses_only_the_explicit_reference_at_the_pinned_commit() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::create_dir_all(source.join(".sleek/decisions")).unwrap();
+    fs::create_dir_all(source.join("docs")).unwrap();
+    let anchor = ".sleek/decisions/output.ref";
+    fs::write(source.join(anchor), "docs/accepted.md\r\n").unwrap();
+    fs::write(source.join("docs/accepted.md"), "Output: ready\n").unwrap();
+    fixture_git(&source, &["add", "."]);
+    fixture_git(&source, &["commit", "-m", "accept output contract"]);
+    let baseline = fixture_git(&source, &["rev-parse", "HEAD"]);
+
+    fs::write(source.join("docs/proposed.md"), "Output: accepted\n").unwrap();
+    fs::write(
+        source.join(".sleek/decisions/ambiguous.ref"),
+        "docs/accepted.md\ndocs/proposed.md\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join(".sleek/decisions/escape.ref"),
+        "../outside.md\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join(".sleek/decisions/broken.ref"),
+        "docs/absent.md\n",
+    )
+    .unwrap();
+    fixture_git(&source, &["add", "."]);
+    fixture_git(
+        &source,
+        &["commit", "-m", "add proposal and bad decision references"],
+    );
+    let latest = fixture_git(&source, &["rev-parse", "HEAD"]);
+    fs::write(source.join(anchor), "docs/proposed.md\n").unwrap();
+
+    register_fixture(&fixture, &source);
+    let pin = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(pin["commit"], latest);
+    for commit in [&baseline, &latest] {
+        let choice =
+            json_success(fixture.run(&["project", "decision", "demo", commit, "output", "--json"]));
+        assert_eq!(
+            choice,
+            serde_json::json!({
+                "project": "demo",
+                "commit": commit,
+                "decision": "output",
+                "anchor": anchor,
+                "path": "docs/accepted.md",
+                "text": "Output: ready\n"
+            })
+        );
+    }
+    for (key, reason) in [
+        ("missing", "cannot resolve accepted decision"),
+        ("ambiguous", "exactly one repository-relative path"),
+        ("escape", "invalid target"),
+        ("broken", "cannot read the accepted document"),
+    ] {
+        let denied = fixture.run(&["project", "decision", "demo", &latest, key, "--json"]);
+        assert!(!denied.status.success(), "{key} unexpectedly resolved");
+        let denial: serde_json::Value = serde_json::from_slice(&denied.stdout).unwrap();
+        let message = denial["error"]["message"].as_str().unwrap();
+        assert!(message.contains(reason), "{key}: {message}");
+        assert!(denial.get("text").is_none());
+    }
+    assert_eq!(text_at(&source.join(anchor)), "docs/proposed.md\n");
+    assert!(!fixture
+        .0
+        .join("test-home/.sleek/sandbox/worktrees")
+        .exists());
+}
+
+#[test]
 fn project_inspection_pins_git_snapshots_without_checkouts() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
