@@ -1,61 +1,47 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  pull_request_target:
+    types: [closed]
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish a release and create the version tag if absent (main only)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: sleek-release-${{ github.event_name == 'workflow_dispatch' && github.ref || 'publish' }}
   cancel-in-progress: false
 
 jobs:
   validate:
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+      (github.event_name == 'pull_request_target' &&
+       github.event.pull_request.merged == true &&
+       github.event.pull_request.base.ref == 'main' &&
+       github.event.pull_request.base.repo.full_name == github.repository &&
+       github.event.pull_request.head.ref == 'develop' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.merge_commit_sha != '')
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       commit: ${{ steps.version.outputs.commit }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate tag, version, and main ancestry
+      - name: Bind release to the exact RC merge
         id: version
         shell: bash
         env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          version="$(cargo metadata --locked --no-deps --format-version 1 \
-            | jq -er '.packages[] | select(.name == "sleek") | .version')"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            if [[ "$GITHUB_REF" != refs/heads/main ]]; then
-              echo "::error::Dispatch this workflow on main."
-              exit 1
-            fi
-            TAG="v$version"
-          else
-            if ! git merge-base --is-ancestor HEAD origin/main; then
-              echo "::error::Release tags must point to a commit already merged into main."
-              exit 1
-            fi
-            if [[ "$TAG" != "v$version" ]]; then
-              echo "::error::Tag $TAG must match Cargo workspace version v$version."
-              exit 1
-            fi
-          fi
-          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          RC_PUBLISH_ENABLED: ${{ vars.SLEEK_ENABLE_RC_PUBLISH }}
+        run: bash scripts/validate_release_candidate.sh
 
   build:
     name: Build ${{ matrix.target }}
@@ -78,6 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ needs.validate.outputs.commit }}
           persist-credentials: false
       - name: Test, build, and package
         shell: bash
@@ -113,6 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ needs.validate.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -143,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' || inputs.publish
+    if: github.event_name == 'pull_request_target' && vars.SLEEK_ENABLE_RC_PUBLISH == 'true' && needs.validate.outputs.publish == 'true'
     needs: [validate, package]
     runs-on: ubuntu-24.04
     permissions:
@@ -159,7 +147,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.validate.outputs.tag }}
           COMMIT: ${{ needs.validate.outputs.commit }}
-          DISPATCH_PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           (
@@ -187,8 +174,7 @@ jobs:
           create_args=(--verify-tag)
           if [[ "$tag_commit" == "$COMMIT" ]]; then
             :
-          elif [[ -z "$tag_commit" && "$GITHUB_EVENT_NAME" == workflow_dispatch \
-              && "$GITHUB_REF" == refs/heads/main && "$DISPATCH_PUBLISH" == true ]]; then
+          elif [[ -z "$tag_commit" ]]; then
             create_args=(--target "$COMMIT")
           else
             echo "::error::Expected tag $TAG to resolve to $COMMIT; found ${tag_commit:-no tag}."
@@ -211,8 +197,7 @@ jobs:
           # A draft without a tag creates it when published. Recheck in case
           # a tag was added during asset uploads before setting the exact target.
           tag_commit="$(resolve_tag)"
-          if [[ -z "$tag_commit" && "$GITHUB_EVENT_NAME" == workflow_dispatch \
-              && "$GITHUB_REF" == refs/heads/main && "$DISPATCH_PUBLISH" == true ]]; then
+          if [[ -z "$tag_commit" ]]; then
             gh release edit "$TAG" --draft=false --target "$COMMIT" --repo "$GITHUB_REPOSITORY"
           else
             verify_tag
@@ -222,11 +207,14 @@ jobs:
 
   tap:
     name: Propose Homebrew formula update
-    if: (github.event_name == 'push' || inputs.publish) && github.repository == 'hubtwork/Sleek'
+    if: needs.validate.outputs.publish == 'true' && github.repository == 'hubtwork/Sleek'
     needs: [validate, publish]
     runs-on: ubuntu-24.04
+    outputs:
+      pull-request-url: ${{ steps.proposal.outputs.url }}
     steps:
       - name: Open or reuse tap pull request
+        id: proposal
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.TAP_REPO_TOKEN }}
@@ -236,8 +224,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$GH_TOKEN" ]]; then
-            echo "To publish Homebrew updates, open a PR in $TAP_REPO with the released sleek.rb as Formula/sleek.rb, or configure TAP_REPO_TOKEN." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "::error::GitHub release is published; the Homebrew tap proposal requires TAP_REPO_TOKEN."
+            exit 1
           fi
 
           latest="$(GH_TOKEN="$RELEASE_TOKEN" gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
@@ -279,4 +267,5 @@ jobs:
                 --body "Update the prebuilt assets and checksums for https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG.")"
             fi
             printf 'Homebrew formula PR: %s\n' "$pr" >> "$GITHUB_STEP_SUMMARY"
+            printf 'url=%s\n' "$pr" >> "$GITHUB_OUTPUT"
           )

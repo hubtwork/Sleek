@@ -1,9 +1,9 @@
 name: Rust CI
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -44,3 +44,9 @@ jobs:
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
         run: test "$VERIFY_RESULT" = success
+      - name: Require the release branch to receive only same-repository RCs
+        if: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && vars.SLEEK_REQUIRE_RC == 'true' }}
+        env:
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: test "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" && test "$HEAD_BRANCH" = develop
