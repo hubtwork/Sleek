@@ -3,10 +3,40 @@ use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
 use sleek_adapters::GhRepository;
 use sleek_core::observability::{Operation, Outcome};
 use sleek_core::workspace::{
-    CloseMode, GitHubTarget, HistoryPolicy, Id, Project, Source, Workspace,
+    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, Project, Source,
+    Workspace,
 };
 
 const SKILL: &str = include_str!("../skills/workspace/SKILL.md");
+
+struct RequestError {
+    message: String,
+    close_blocker: Option<CloseBlocker>,
+}
+
+impl From<String> for RequestError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            close_blocker: None,
+        }
+    }
+}
+
+impl From<&str> for RequestError {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+
+impl From<CloseError> for RequestError {
+    fn from(error: CloseError) -> Self {
+        Self {
+            close_blocker: error.blocker(),
+            message: error.into_message(),
+        }
+    }
+}
 
 pub fn run(command: &str, args: &[String]) -> Result<(), String> {
     if command == "workspace" && matches!(args, [one] if one == "skill") {
@@ -28,18 +58,23 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
-        Err(message) if json_output => {
-            println!(
-                "{}",
-                json!({"error": {"code": "workspace_request_failed", "message": message}})
-            );
+        Err(error) if json_output => {
+            let mut body = json!({"code": "workspace_request_failed", "message": error.message});
+            if let Some(blocker) = error.close_blocker {
+                body["decision"] = json!(match blocker {
+                    CloseBlocker::UnsharedCommits => "approval_required",
+                    _ => "blocked",
+                });
+                body["reason"] = json!(blocker.as_str());
+            }
+            println!("{}", json!({"error": body}));
             Err("workspace request failed (see JSON result)".into())
         }
-        Err(message) => Err(message),
+        Err(error) => Err(error.message),
     }
 }
 
-fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
+fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestError> {
     let home = super::sleek_home()?;
     if home.to_str().is_none() {
         return Err("Sleek Home path must be UTF-8 for workspace JSON".into());
@@ -284,8 +319,7 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
                 op,
                 || service.close(&project_id, &task_id, mode, history),
                 |err| err.blocker().map_or(Outcome::Failed, Outcome::Blocked),
-            )
-            .map_err(|err| err.into_message())?;
+            )?;
             let preview = closed.mode == CloseMode::Preview;
             let verb = if preview { "would close" } else { "closed" };
             let history = if closed.unshared_history {
@@ -297,7 +331,7 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), String> {
                 json!({
                     "project": project, "task": task, "path": closed.path, "branch": closed.branch,
                     "status": if preview { "ready" } else { "closed" },
-                    "dry_run": preview, "branch_kept": true,
+                    "decision": "allowed", "dry_run": preview, "branch_kept": true,
                     "unshared_history": closed.unshared_history
                 }),
                 format!(
