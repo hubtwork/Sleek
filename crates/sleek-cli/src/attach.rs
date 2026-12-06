@@ -1,6 +1,6 @@
 //! On-disk ownership and profile attachment. Core manages only marker-bounded text.
 use crate::{setup_home, sleek_home, user_home};
-use sleek_adapters::Agent;
+use sleek_adapters::{native_host::NativeHost, Agent};
 use sleek_core::managed::{inspect, reconcile, ManagedState};
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
@@ -49,6 +49,9 @@ pub fn setup(args: &[String]) -> Result<(), String> {
         .into_iter()
         .filter(|item| agent.map_or(true, |id| id == *item))
     {
+        if mode == Mode::Preview {
+            report_native_host(candidate, &anchors);
+        }
         match plan_setup(candidate, &anchors, explicit.as_deref(), &saved, &policy) {
             Ok(Some(change)) => {
                 println!(
@@ -198,6 +201,7 @@ pub fn doctor() -> Result<(), String> {
         if policy_exists { "present" } else { "missing" }
     );
     for candidate in Agent::ALL {
+        report_native_host(candidate, &anchors);
         let mut any = false;
         for item in saved.iter().filter(|item| item.agent == candidate) {
             any = true;
@@ -232,6 +236,29 @@ pub fn doctor() -> Result<(), String> {
         "On-disk inspection only; whether an agent loaded these instructions was not verified."
     );
     Ok(())
+}
+
+fn report_native_host(agent: Agent, home: &Path) {
+    let found = NativeHost::discover(agent, home);
+    let id = agent.id();
+    if let Some(cli) = &found.cli {
+        println!("{id} CLI on PATH: {}", cli.display());
+    }
+    if let Some(desktop) = &found.desktop {
+        println!("{id} desktop app: {}", desktop.display());
+    }
+    if found.cli.is_none() && found.desktop.is_none() {
+        println!("{id} runtime: not detected in checked locations");
+        return;
+    }
+    match agent {
+        Agent::Codex | Agent::Claude => println!(
+            "{id} commit permission: not verified. If blocked, approve only the reviewed Sleek finish action in the host. Instruction attachment does not grant Git writes."
+        ),
+        Agent::Gemini => println!(
+            "{id} commit permission: no native approval flow verified by Sleek."
+        ),
+    }
 }
 
 fn parse_setup(args: &[String]) -> Result<(Mode, Option<Agent>, Option<PathBuf>), String> {

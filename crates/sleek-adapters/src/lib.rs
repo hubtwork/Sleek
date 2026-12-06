@@ -1,5 +1,7 @@
 //! Agent-specific projections. New adapters should not change workflow policy.
 
+pub mod native_host;
+
 use sleek_core::Adapter;
 use std::env;
 use std::ffi::OsString;
