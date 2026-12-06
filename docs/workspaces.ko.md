@@ -62,6 +62,14 @@ sparse 인덱스, assume-unchanged 경로,
 먼저 보고, 로컬 브랜치에만 사본이 남을 수 있음을 받아들일 때
 `--keep-unshared`를 명시하세요. 파일·잠금·소유권 검사는 그대로 적용합니다.
 
+## 앱의 권한 문제 진단하기
+
+`sleek doctor --workspace PROJECT TASK --json`은 관리되는 체크아웃, 작업별
+Git 관리 디렉터리와 인덱스, 공용 Git 저장소, 작업 브랜치 ref를 구분해
+보여줍니다. 읽기 전용 진단이며 경로를 찾았다고 쓰기 권한을 확인하거나
+부여하는 것은 아닙니다. 앱에서 커밋을 막으면 Sleek Home 전체가 아니라
+검토한 마무리 작업 하나에 대해서만 앱에서 승인을 요청하세요.
+
 ## 검토할 변경 미리보기
 
 `sleek workspace finish-plan PROJECT TASK FILE [FILE ...] --json`은 최대 16개의

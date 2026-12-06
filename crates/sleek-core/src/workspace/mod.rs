@@ -1,11 +1,13 @@
 //! Project registration and lifecycle of managed Git workspaces.
 mod close_error;
+mod diagnostic;
 mod finish;
 mod github;
 mod inspection;
 mod verification;
 
 pub use close_error::{CloseBlocker, CloseError};
+pub use diagnostic::{WorkspaceGitInspect, WorkspaceGitPaths};
 pub use finish::{
     AppliedFinish, FinishChange, FinishPlan, FinishRead, FinishSnapshot, FinishWrite,
 };

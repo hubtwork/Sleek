@@ -119,6 +119,24 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
     }
     let service = service(&home);
     match (command, args) {
+        ("doctor", [flag, project, task]) if flag == "--workspace" => {
+            let paths = service.inspect_git_paths(&Id::parse(project)?, &Id::parse(task)?)?;
+            let guidance = "If writes are blocked, review the finish plan and request approval for that one finish-apply action in your host. These paths are not a grant.";
+            Ok((
+                json!({
+                    "project": project, "task": task,
+                    "checkout": paths.checkout, "task_git_dir": paths.task_git_dir,
+                    "shared_git_dir": paths.shared_git_dir, "index": paths.index,
+                    "task_ref": paths.task_ref, "commit_permission": "not_verified",
+                    "next": "review_finish_plan"
+                }),
+                format!(
+                    "Checkout: {}\nTask Git metadata: {}\nShared Git storage: {}\nTask index: {}\nTask ref: {}\nCommit permission: not verified. {guidance}",
+                    paths.checkout.display(), paths.task_git_dir.display(),
+                    paths.shared_git_dir.display(), paths.index.display(), paths.task_ref
+                ),
+            ))
+        }
         ("project", [action]) if action == "list" => {
             let projects = service.projects()?;
             let value = projects

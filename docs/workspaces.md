@@ -64,6 +64,14 @@ If the history is unreachable and the snapshots differ, preview with
 the local branch as the only verified copy. All file, lock and ownership checks
 still apply.
 
+## Diagnose a host permission problem
+
+`sleek doctor --workspace PROJECT TASK --json` identifies the managed checkout,
+task-specific Git metadata and index, shared Git storage, and the named task ref.
+It is read-only: detecting these paths does not verify or grant write permission.
+If the host blocks the local commit, review the finish plan and request approval
+for that specific finish action in the host instead of allowing all of Sleek Home.
+
 ## Preview a change for review
 
 `sleek workspace finish-plan PROJECT TASK FILE [FILE ...] --json` returns the

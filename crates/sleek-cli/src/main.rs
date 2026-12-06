@@ -18,7 +18,7 @@ Sleek: shared repository workflow for coding agents
 Usage:
   sleek setup [--dry-run|--apply] [--agent <codex|claude|gemini>] [--profile <absolute-dir>]
   sleek sync
-  sleek doctor
+  sleek doctor [--workspace <project-id> <task-id> [--json]]
   sleek init <codex|claude|gemini|all>
   sleek render <codex|claude|gemini>
   sleek project add <id> --description <text> --local <absolute-path> --branch <branch> [--json]
@@ -94,6 +94,9 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         [command] if command == "doctor" => {
             attach::doctor()?;
+        }
+        [command, flag, ..] if command == "doctor" && flag == "--workspace" => {
+            workspace::run(command, &args[1..])?;
         }
         [command, agent] if command == "render" => {
             print!("{}", parse_agent(agent)?.render(POLICY_PATH));

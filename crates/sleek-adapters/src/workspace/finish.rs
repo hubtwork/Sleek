@@ -1,12 +1,64 @@
 use super::git::{git, run, GitWorktrees};
-use super::lifecycle::{configure, finish_target};
+use super::lifecycle::{configure, finish_target, gitdir};
 use super::read::read_blob;
-use sleek_core::workspace::{FinishChange, FinishRead, FinishSnapshot, Project};
+use sleek_core::workspace::{
+    FinishChange, FinishRead, FinishSnapshot, Project, WorkspaceGitInspect, WorkspaceGitPaths,
+};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
 const MAX_BYTES: u64 = 1024 * 1024;
+
+impl WorkspaceGitInspect for GitWorktrees {
+    fn inspect_git_paths(
+        &self,
+        project: &Project,
+        workspace: &Path,
+        branch: &str,
+    ) -> Result<WorkspaceGitPaths, String> {
+        let managed = finish_target(&self.home, project, workspace, branch)?;
+        let control = gitdir(&managed, workspace)?;
+        let result = run(
+            configure(git(workspace)).args([
+                "rev-parse",
+                "--path-format=absolute",
+                "--show-toplevel",
+                "--git-common-dir",
+                "--git-path",
+                "index",
+            ]),
+            "inspect managed workspace Git paths",
+        )?;
+        let text = std::str::from_utf8(&result).map_err(|_| "Git paths are not UTF-8")?;
+        let [checkout, shared, index]: [&str; 3] = text
+            .lines()
+            .collect::<Vec<_>>()
+            .try_into()
+            .map_err(|_| "unexpected workspace Git paths")?;
+        let canonical = |path: &Path| {
+            path.canonicalize()
+                .map_err(|_| "managed workspace Git path is unavailable")
+        };
+        let checkout = canonical(Path::new(checkout))?;
+        let shared_git_dir = canonical(Path::new(shared))?;
+        let task_git_dir = canonical(&control)?;
+        let index = canonical(Path::new(index))?;
+        if checkout != canonical(workspace)?
+            || shared_git_dir != canonical(&managed)?
+            || index != task_git_dir.join("index")
+        {
+            return Err("Git paths do not match the managed workspace".into());
+        }
+        Ok(WorkspaceGitPaths {
+            checkout,
+            task_git_dir,
+            shared_git_dir,
+            index,
+            task_ref: format!("refs/heads/{branch}"),
+        })
+    }
+}
 
 impl FinishRead for GitWorktrees {
     fn read_finish(
