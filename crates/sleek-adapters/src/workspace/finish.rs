@@ -1,7 +1,7 @@
 use super::git::{git, run, GitWorktrees};
 use super::lifecycle::{configure, finish_target};
 use super::read::read_blob;
-use sleek_core::workspace::{FinishRead, FinishSnapshot, Project};
+use sleek_core::workspace::{FinishChange, FinishRead, FinishSnapshot, Project};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
@@ -14,27 +14,37 @@ impl FinishRead for GitWorktrees {
         project: &Project,
         workspace: &Path,
         branch: &str,
-        file: &str,
+        files: &[&str],
     ) -> Result<FinishSnapshot, String> {
         let repo = finish_target(&self.home, project, workspace, branch)?;
         let (commit, tree) = identify(workspace, branch)?;
-        check_change(workspace, file)?;
-        let before = read_blob(&repo, &commit, file).map_err(String::from)?;
+        check_change(workspace, files)?;
         let root = workspace
             .canonicalize()
             .map_err(|_| "worktree is unavailable")?;
-        let after = working_text(&root, file)?;
-        check_change(workspace, file)?;
-        if identify(workspace, branch)? != (commit.clone(), tree.clone())
-            || working_text(&root, file)? != after
-        {
+        let changes = files
+            .iter()
+            .map(|file| {
+                Ok(FinishChange {
+                    path: (*file).into(),
+                    before: read_blob(&repo, &commit, file).map_err(String::from)?,
+                    after: working_text(&root, file)?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        check_change(workspace, files)?;
+        if identify(workspace, branch)? != (commit.clone(), tree.clone()) {
             return Err("workspace changed while reading the preview; retry".into());
+        }
+        for change in &changes {
+            if working_text(&root, &change.path)? != change.after {
+                return Err("workspace changed while reading the preview; retry".into());
+            }
         }
         Ok(FinishSnapshot {
             commit,
             tree,
-            before,
-            after,
+            changes,
         })
     }
 }
@@ -64,7 +74,7 @@ fn identify(path: &Path, branch: &str) -> Result<(String, String), String> {
     Ok((commit.into(), tree.into()))
 }
 
-fn check_change(root: &Path, file: &str) -> Result<(), String> {
+fn check_change(root: &Path, files: &[&str]) -> Result<(), String> {
     let status = run(
         configure(git(root)).args([
             "status",
@@ -76,22 +86,33 @@ fn check_change(root: &Path, file: &str) -> Result<(), String> {
         ]),
         "inspect changes without writing the index",
     )?;
-    if status != format!(" M {file}\0").as_bytes() {
-        return Err(
-            "preview requires one unstaged tracked file change and no other visible changes".into(),
-        );
+    let mut actual: Vec<_> = status
+        .strip_suffix(&[0])
+        .unwrap_or(&status)
+        .split(|byte| *byte == 0)
+        .map(|line| line.strip_prefix(b" M "))
+        .collect::<Option<Vec<_>>>()
+        .ok_or("preview requires only unstaged tracked file changes")?;
+    actual.sort_unstable();
+    if !actual
+        .iter()
+        .copied()
+        .eq(files.iter().map(|file| file.as_bytes()))
+    {
+        return Err("preview requires exactly the selected unstaged tracked file changes".into());
     }
     let mode_diff = run(
-        configure(git(root)).args([
-            "--literal-pathspecs",
-            "diff",
-            "--summary",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--",
-            file,
-        ]),
-        "check file mode",
+        configure(git(root))
+            .args([
+                "--literal-pathspecs",
+                "diff",
+                "--summary",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--",
+            ])
+            .args(files),
+        "check file modes",
     )?;
     if !mode_diff.is_empty() {
         return Err("preview cannot accept file mode or type changes".into());

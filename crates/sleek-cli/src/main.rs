@@ -32,8 +32,8 @@ Usage:
   Add optional --github-host <hostname> --github-repo <owner/repo> to project add.
   sleek workspace open <project-id> <task-id> [--expect-base <commit>] [--json]
   sleek workspace list [<project-id>] [--json]
-  sleek workspace finish-plan <project-id> <task-id> <path> [--json]
-  sleek workspace finish-apply <project-id> <task-id> <path> --expect-plan <id> --message <text> [--json]
+  sleek workspace finish-plan <project-id> <task-id> <path> [<path> ...] [--json]
+  sleek workspace finish-apply <project-id> <task-id> <path> [<path> ...] --expect-plan <id> --message <text> [--json]
   sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]
   sleek workspace skill
   sleek verify unchanged <project-id> <task-id> <reference-commit> <task-commit> <path> [--json]

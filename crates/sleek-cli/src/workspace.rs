@@ -292,30 +292,44 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                 format!("opened {} at {}", opened.branch, opened.path.display()),
             ))
         }
-        ("workspace", [action, project, task, file]) if action == "finish-plan" => {
-            let plan = service.finish_plan(&Id::parse(project)?, &Id::parse(task)?, file)?;
-            Ok((
+        ("workspace", [action, project, task, files @ ..]) if action == "finish-plan" => {
+            let selection: Vec<_> = files.iter().map(String::as_str).collect();
+            let plan = service.finish_plan(&Id::parse(project)?, &Id::parse(task)?, &selection)?;
+            let mut value = json!({
+                "project": project, "task": task, "workspace": plan.workspace, "branch": plan.branch,
+                "commit": plan.snapshot.commit, "tree": plan.snapshot.tree, "plan_id": plan.id,
+                "status": "preview"
+            });
+            let entry = |change: &sleek_core::workspace::FinishChange| {
                 json!({
-                    "project": project, "task": task, "workspace": plan.workspace, "branch": plan.branch,
-                    "commit": plan.snapshot.commit, "tree": plan.snapshot.tree, "path": file,
-                    "before": plan.snapshot.before, "after": plan.snapshot.after,
-                    "before_sha256": plan.before_sha256, "after_sha256": plan.after_sha256,
-                    "plan_id": plan.id,
-                    "status": "preview"
-                }),
+                    "path": change.path, "before": change.before, "after": change.after,
+                    "before_sha256": change.before_sha256(), "after_sha256": change.after_sha256()
+                })
+            };
+            if let [one] = plan.snapshot.changes.as_slice() {
+                for (key, field) in entry(one).as_object().expect("file preview is an object") {
+                    value[key] = field.clone();
+                }
+            } else {
+                value["changes"] =
+                    json!(plan.snapshot.changes.iter().map(entry).collect::<Vec<_>>());
+            }
+            Ok((
+                value,
                 format!(
-                    "Preview only: {project}/{task} {file} at {} (use --json for exact before/after)",
-                    plan.snapshot.commit
+                    "Preview only: {project}/{task} ({} file(s)) at {} (use --json for exact before/after)",
+                    files.len(), plan.snapshot.commit
                 ),
             ))
         }
-        ("workspace", [action, project, task, file, expect, plan, flag, message])
+        ("workspace", [action, project, task, files @ .., expect, plan, flag, message])
             if action == "finish-apply" && expect == "--expect-plan" && flag == "--message" =>
         {
+            let selection: Vec<_> = files.iter().map(String::as_str).collect();
             let result = service.finish_apply(
                 &Id::parse(project)?,
                 &Id::parse(task)?,
-                file,
+                &selection,
                 plan,
                 message,
             )?;
@@ -330,11 +344,16 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                     "commit exists but Git index was not synchronized; do not retry",
                 )
             };
-            Ok((
-                json!({ "project": project, "task": task, "path": file, "plan_id": plan,
-                    "status": status, "commit": result.commit, "verification": "not_verified" }),
-                format!("{}: {detail}", result.commit),
-            ))
+            let mut value = json!({ "project": project, "task": task, "plan_id": plan,
+                    "status": status, "commit": result.commit, "verification": "not_verified" });
+            if let [one] = files {
+                value["path"] = json!(one);
+            } else {
+                let mut paths = selection;
+                paths.sort_unstable();
+                value["paths"] = json!(paths);
+            }
+            Ok((value, format!("{}: {detail}", result.commit)))
         }
         ("workspace", [action, projects @ ..]) if action == "list" && projects.len() <= 1 => {
             let project = projects.first().map(|id| Id::parse(id)).transpose()?;

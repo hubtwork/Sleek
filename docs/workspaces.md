@@ -65,9 +65,11 @@ not relax any file, lock, or ownership guard.
 
 ## Preview a change for review
 
-`sleek workspace finish-plan PROJECT TASK FILE --json` returns the current task
-commit and tree, exact before/after text, and content digests for one unstaged
-tracked text change. Pass an explicit repository-relative file path. The command
+`sleek workspace finish-plan PROJECT TASK FILE [FILE ...] --json` returns the
+current task commit and tree, exact before/after text, and content digests for
+up to 16 unstaged, tracked text changes. Pass each repository-relative path.
+One file retains the original JSON shape; multiple files appear in `changes`.
+A file list is a set, so its argument order does not change the plan. The command
 refuses staged changes, other visible changes, unavailable tasks, and unsupported
 file types. It does not stage, commit, approve, or verify the change. If the file
 changes after preview, review a fresh preview.
@@ -83,11 +85,11 @@ uncommitted files in the new session.
 
 To finish a reviewed preview locally, use an already authorized shell with
 normal write access to the task's Git metadata. Explicitly pass the preview's
-`plan_id` to `sleek workspace finish-apply PROJECT TASK FILE --expect-plan ID
+`plan_id` to `sleek workspace finish-apply PROJECT TASK FILE [FILE ...] --expect-plan ID
 --message "message" --json`. Do not run it automatically on behalf of an agent.
 A plan ID binds the reviewed content; it is not an approval receipt.
 
-Only the selected content is committed to the same task branch. This creates
+The complete reviewed set becomes one commit on the same task branch. This creates
 an unsigned local commit without running Git hooks or pushing. Use the project's
 normal procedure instead if it requires hooks, signing, or content filters.
 If Git would normalize the reviewed bytes at staging time, apply refuses them.
