@@ -46,19 +46,20 @@ fn executable_in(dir: &Path, name: &str) -> Option<PathBuf> {
     #[cfg(not(windows))]
     let names = [name.to_string()];
 
-    names.into_iter().map(|name| dir.join(name)).find(|path| {
-        let Ok(metadata) = path.metadata() else {
-            return false;
-        };
-        if !metadata.is_file() {
-            return false;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            metadata.permissions().mode() & 0o111 != 0
-        }
-        #[cfg(not(unix))]
-        true
-    })
+    names
+        .into_iter()
+        .map(|name| dir.join(name))
+        .find(|path| executable_file(path))
+}
+
+#[cfg(unix)]
+fn executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn executable_file(path: &Path) -> bool {
+    path.is_file()
 }
