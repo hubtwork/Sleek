@@ -418,7 +418,9 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             )?;
             let preview = closed.mode == CloseMode::Preview;
             let verb = if preview { "would close" } else { "closed" };
-            let history = if closed.unshared_history {
+            let history = if closed.equivalent_snapshot {
+                "; snapshot matches the fetched baseline, original history stays local"
+            } else if closed.unshared_history {
                 "; task history only verified on retained local branch"
             } else {
                 ""
@@ -428,7 +430,8 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                     "project": project, "task": task, "path": closed.path, "branch": closed.branch,
                     "status": if preview { "ready" } else { "closed" },
                     "decision": "allowed", "dry_run": preview, "branch_kept": true,
-                    "unshared_history": closed.unshared_history
+                    "unshared_history": closed.unshared_history,
+                    "equivalent_snapshot": closed.equivalent_snapshot
                 }),
                 format!(
                     "{verb} {} at {} (branch kept){history}",

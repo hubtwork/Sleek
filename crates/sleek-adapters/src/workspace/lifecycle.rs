@@ -128,7 +128,10 @@ pub(super) fn close(
         None
     };
     let safety = verify_close(&repo, path, branch)?;
-    if safety.unshared_history && history == HistoryPolicy::RequireIntegrated {
+    if safety.unshared_history
+        && !safety.equivalent_snapshot
+        && history == HistoryPolicy::RequireIntegrated
+    {
         return Err(CloseError::blocked(CloseBlocker::UnsharedCommits, "task has commits not reachable from the last fetched baseline; integrate and refresh, or explicitly acknowledge retaining the local task branch with --keep-unshared"));
     }
     if mode == CloseMode::Preview {
@@ -282,7 +285,29 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, C
             )
         }
     };
-    Ok(CloseSafety { unshared_history })
+    let equivalent_snapshot = if unshared_history {
+        let trees = run(
+            configure(bare(repo)).args([
+                "rev-parse",
+                &format!("{branch_ref}^{{tree}}"),
+                "refs/heads/sleek-base^{tree}",
+            ]),
+            "compare task and baseline snapshots",
+        )?;
+        let text = std::str::from_utf8(&trees)
+            .map_err(|_| "Git returned an invalid snapshot comparison")?;
+        let mut lines = text.lines();
+        match (lines.next(), lines.next(), lines.next()) {
+            (Some(task), Some(base), None) if !task.is_empty() && !base.is_empty() => task == base,
+            _ => return Err("Git did not return two snapshot IDs".into()),
+        }
+    } else {
+        false
+    };
+    Ok(CloseSafety {
+        unshared_history,
+        equivalent_snapshot,
+    })
 }
 
 fn layout(home: &Path, project: &Project) -> Result<Option<(PathBuf, PathBuf)>, String> {
