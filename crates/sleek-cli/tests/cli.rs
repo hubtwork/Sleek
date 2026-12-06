@@ -577,6 +577,45 @@ fn workspace_close_previews_then_removes_git_link_and_checkout() {
 }
 
 #[test]
+fn workspace_close_accepts_an_exact_squash_snapshot_but_keeps_the_task_history() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let path = workspace_fixture(&fixture, "squashed");
+    fixture_commit(&path, "intermediate");
+    let tip = fixture_commit(&path, "final");
+    let squash = fixture_commit(&source, "final");
+    assert_ne!(tip, squash);
+    workspace_close_blocked(&fixture, "squashed", "not reachable");
+    workspace_fixture(&fixture, "refresh-baseline");
+    let preview = json_success(fixture.run(&[
+        "workspace",
+        "close",
+        "demo",
+        "squashed",
+        "--dry-run",
+        "--json",
+    ]));
+    assert_eq!(preview["equivalent_snapshot"], true);
+    assert_eq!(preview["unshared_history"], true);
+    assert!(path.join(".git").is_file());
+
+    fs::write(path.join("local.txt"), "keep").unwrap();
+    workspace_close_blocked(&fixture, "squashed", "ignored or untracked");
+    fs::remove_file(path.join("local.txt")).unwrap();
+
+    let closed = json_success(fixture.run(&["workspace", "close", "demo", "squashed", "--json"]));
+    assert_eq!(closed["equivalent_snapshot"], true);
+    assert_eq!(closed["branch_kept"], true);
+    assert!(!path.exists());
+    let managed = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    assert_eq!(
+        fixture_git(&managed, &["rev-parse", "refs/heads/sleek/squashed"]),
+        tip
+    );
+}
+
+#[test]
 fn workspace_close_protects_ignored_untracked_and_tracked_files() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);

@@ -146,6 +146,7 @@ pub enum HistoryPolicy {
 
 pub struct CloseSafety {
     pub unshared_history: bool,
+    pub equivalent_snapshot: bool,
 }
 
 pub struct Closed {
@@ -153,6 +154,7 @@ pub struct Closed {
     pub branch: String,
     pub mode: CloseMode,
     pub unshared_history: bool,
+    pub equivalent_snapshot: bool,
 }
 
 pub struct Listed {
@@ -268,6 +270,7 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
             branch,
             mode,
             unshared_history: safety.unshared_history,
+            equivalent_snapshot: safety.equivalent_snapshot,
         })
     }
 

@@ -54,14 +54,15 @@ modified, untracked, and ignored files anywhere in the checkout. Sparse indexes,
 assume-unchanged paths and submodules are not supported by close. The code is not protection against concurrent
 third-party changes to Git or files between verification and removal.
 
-For a history blocker, the task tip must be an ancestor of the **last locally
-fetched** baseline. Close never fetches or pushes. Integrate commits through
-the project's normal workflow, then opening a different task can refresh its
-baseline. A squash merge can leave the original task commits unreachable;
-normal close keeps that workspace. If you accept the task branch as the only
-verified copy, first preview using `--keep-unshared --dry-run`, then apply
-`--keep-unshared` explicitly. It only acknowledges the history check and does
-not relax any file, lock, or ownership guard.
+Close accepts either reachable task history or an **identical committed
+snapshot** against the last locally fetched baseline. An identical snapshot can
+occur after a squash merge: Sleek shows the match without claiming it verified a
+PR or shared the original commit IDs. The local task branch is always kept.
+Close does not fetch or push; opening a different task can refresh the baseline.
+If the history is unreachable and the snapshots differ, preview with
+`--keep-unshared --dry-run` and apply `--keep-unshared` only if you accept retaining
+the local branch as the only verified copy. All file, lock and ownership checks
+still apply.
 
 ## Preview a change for review
 
