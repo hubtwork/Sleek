@@ -62,3 +62,12 @@ normal close keeps that workspace. If you accept the task branch as the only
 verified copy, first preview using `--keep-unshared --dry-run`, then apply
 `--keep-unshared` explicitly. It only acknowledges the history check and does
 not relax any file, lock, or ownership guard.
+
+## Preview a change for review
+
+`sleek workspace finish-plan PROJECT TASK FILE --json` returns the current task
+commit and tree, exact before/after text, and content digests for one unstaged
+tracked text change. Pass an explicit repository-relative file path. The command
+refuses staged changes, other visible changes, unavailable tasks, and unsupported
+file types. It does not stage, commit, approve, or verify the change. If the file
+changes after preview, review a fresh preview.

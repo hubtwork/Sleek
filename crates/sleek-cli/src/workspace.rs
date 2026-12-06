@@ -284,6 +284,22 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                 format!("opened {} at {}", opened.branch, opened.path.display()),
             ))
         }
+        ("workspace", [action, project, task, file]) if action == "finish-plan" => {
+            let plan = service.finish_plan(&Id::parse(project)?, &Id::parse(task)?, file)?;
+            Ok((
+                json!({
+                    "project": project, "task": task, "workspace": plan.workspace, "branch": plan.branch,
+                    "commit": plan.snapshot.commit, "tree": plan.snapshot.tree, "path": file,
+                    "before": plan.snapshot.before, "after": plan.snapshot.after,
+                    "before_sha256": plan.before_sha256, "after_sha256": plan.after_sha256,
+                    "status": "preview"
+                }),
+                format!(
+                    "Preview only: {project}/{task} {file} at {} (use --json for exact before/after)",
+                    plan.snapshot.commit
+                ),
+            ))
+        }
         ("workspace", [action, projects @ ..]) if action == "list" && projects.len() <= 1 => {
             let project = projects.first().map(|id| Id::parse(id)).transpose()?;
             let rows = service.list(project.as_ref())?;
