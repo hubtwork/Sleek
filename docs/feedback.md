@@ -29,3 +29,12 @@ retention. The inbox holds up to 1,000 entries and refuses a new entry rather
 than silently deleting one. Use `list` and `remove` to review and delete.
 `SLEEK_OBSERVABILITY=off` prevents new feedback, but existing entries can still
 be listed or removed. A failed explicit write returns a nonzero exit status.
+
+## Preview a personal correction
+
+`sleek feedback preview <id-from-list> --template stale-e2e-v1 [--json]`
+shows a fixed candidate rule and the replay cases to check before activation.
+Select the template yourself; a `verification_gap` entry does not establish the
+cause of the gap. The exact entry must still exist and have the matching category.
+The preview is read-only, remains unverified and inactive, and neither runs
+checks nor records an approval.

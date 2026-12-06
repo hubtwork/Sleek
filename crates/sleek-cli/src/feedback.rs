@@ -2,10 +2,10 @@
 
 use serde_json::json;
 use sleek_adapters::feedback::{Inbox, SCHEMA_VERSION};
-use sleek_core::feedback::{Category, Id};
+use sleek_core::feedback::{Category, CorrectionTemplate, Id};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "use sleek feedback add --kind <category>, sleek feedback list [--kind <category>] [--json], or sleek feedback remove <id>";
+const USAGE: &str = "use sleek feedback add --kind <category>, list [--kind <category>] [--json], remove <id>, or preview <id> --template stale-e2e-v1 [--json]";
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     match args {
@@ -75,6 +75,16 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
                 }
             }
         }
+        [command, id, flag, template, rest @ ..]
+            if command == "preview" && flag == "--template" =>
+        {
+            let json_output = match rest {
+                [] => false,
+                [flag] if flag == "--json" => true,
+                _ => return Err(USAGE.into()),
+            };
+            preview(id, template, json_output)?;
+        }
         [command, id] if command == "remove" => {
             let id: Id = id.parse()?;
             if !inbox()?
@@ -86,6 +96,38 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             println!("removed {}", id.as_str());
         }
         _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}
+
+fn preview(id: &str, template: &str, json_output: bool) -> Result<(), String> {
+    let id: Id = id.parse()?;
+    let template: CorrectionTemplate = template.parse()?;
+    let entry = inbox()?
+        .find(id)
+        .map_err(|err| format!("could not read selected feedback: {err}"))?
+        .ok_or("feedback entry not found")?;
+    let candidate = template.preview(&entry)?;
+    if json_output {
+        println!(
+            "{}",
+            json!({
+                "feedback_id": entry.id.as_str(), "kind": entry.category.as_str(),
+                "template": candidate.template, "scope": "personal",
+                "verification": "not_verified", "active": false,
+                "rule": candidate.rule, "replay_cases": candidate.replay_cases
+            })
+        );
+    } else {
+        println!(
+            "Personal candidate: {} (not verified, inactive)",
+            candidate.template
+        );
+        println!("Proposed rule: {}", candidate.rule);
+        println!("Before activation, check:");
+        for case in candidate.replay_cases {
+            println!("- {case}");
+        }
     }
     Ok(())
 }

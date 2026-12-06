@@ -160,6 +160,60 @@ fn explicit_feedback_is_local_separate_filterable_and_removable() {
 }
 
 #[test]
+fn correction_preview_uses_only_the_selected_entry_and_never_applies_a_rule() {
+    let fixture = Fixture::new();
+    let preview = |id: &str, template: &str| {
+        fixture
+            .command()
+            .env("SLEEK_OBSERVABILITY", "off")
+            .args(["feedback", "preview", id, "--template", template, "--json"])
+            .output()
+            .unwrap()
+    };
+    let missing = "00000000000000000000000000000000";
+    assert!(!preview(missing, "stale-e2e-v1").status.success());
+    assert!(!fixture.home().exists());
+
+    let add = |category: &str| {
+        let output = fixture.run(&["feedback", "add", "--kind", category]);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .split_ascii_whitespace()
+            .nth(1)
+            .unwrap()
+            .to_owned()
+    };
+    let selected = add("verification_gap");
+    let _also_matches = add("verification_gap");
+    let wrong_kind = add("tool_friction");
+    let root = fixture.home().join("state/feedback");
+    let selected_file = root.join(format!("{selected}.json"));
+    let before = fs::read(&selected_file).unwrap();
+    fs::remove_file(root.join("inbox.lock")).unwrap();
+
+    assert!(!preview("../profile", "stale-e2e-v1").status.success());
+    assert!(!preview(&selected, "unknown").status.success());
+    assert!(!preview(&wrong_kind, "stale-e2e-v1").status.success());
+    let candidate = json(preview(&selected, "stale-e2e-v1"));
+    assert_eq!(candidate["feedback_id"], selected);
+    assert_eq!(candidate["scope"], "personal");
+    assert_eq!(candidate["verification"], "not_verified");
+    assert_eq!(candidate["active"], false);
+    assert!(candidate["rule"].as_str().unwrap().contains("exact commit"));
+    assert_eq!(candidate["replay_cases"].as_array().unwrap().len(), 3);
+    assert_eq!(fs::read(selected_file).unwrap(), before);
+    assert!(!root.join("inbox.lock").exists());
+    assert!(!fixture.home().join("profile").exists());
+
+    assert!(fixture
+        .run(&["feedback", "remove", &selected])
+        .status
+        .success());
+    assert!(!preview(&selected, "stale-e2e-v1").status.success());
+}
+
+#[test]
 fn concurrent_manual_writes_keep_distinct_entries() {
     let fixture = Fixture::new();
     let launch = || {

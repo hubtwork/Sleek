@@ -1,5 +1,8 @@
 //! Typed signals explicitly recorded for later review, never instructions.
 
+mod correction;
+
+pub use correction::{CorrectionPreview, CorrectionTemplate};
 use std::str::FromStr;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
