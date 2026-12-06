@@ -24,7 +24,9 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   and run `sleek project decision <project-id> <commit> <decision-id> --json`.
   Use the project-maintained reference, not the newest draft or an inferred
   match. Report the commit and path. On `error.next: inspect_project`, refresh
-  inspection and retry with the new pin. On `confirm_decision`, stop and ask
+  inspection once. If the task named an exact commit, retry that same commit
+  and report it unavailable if it still cannot be read. Use the new pin only
+  for a task asking for the latest baseline. On `confirm_decision`, stop and ask
   which decision applies. For other failures, report the error without guessing.
 - **Start a coding task:** Resolve the registered project ID as above, then pick
   a unique lowercase task ID and run
