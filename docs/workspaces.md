@@ -71,3 +71,12 @@ tracked text change. Pass an explicit repository-relative file path. The command
 refuses staged changes, other visible changes, unavailable tasks, and unsupported
 file types. It does not stage, commit, approve, or verify the change. If the file
 changes after preview, review a fresh preview.
+
+## Continue work in a new agent session
+
+Pass the project and existing task ID, and any exact decision commit needed for
+the work. The shared skill directs the agent to find the existing worktree,
+preserve its local changes, and distinguish the task HEAD from the recorded
+decision commit.
+An agent session ID is not needed. A previous check is not evidence about
+uncommitted files in the new session.

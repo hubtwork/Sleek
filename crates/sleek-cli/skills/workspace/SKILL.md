@@ -36,6 +36,16 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   before `--json`. On mismatch, refresh the inspection and resolve the decision
   again; do not retry by dropping the guard.
   Do not modify the original checkout.
+- **Continue a named task:** From the explicitly selected project and task,
+  use `sleek workspace list <project-id> --json` to find exactly that existing
+  worktree. Do not open a new one or accept the current directory as a substitute.
+  Read its repository instructions and inspect local changes before editing;
+  preserve work already there. A new agent or lost session does not change the
+  task. If the handoff specifies an exact decision commit, read that decision at
+  that commit. The worktree's `head` can advance and is not the decision commit.
+  If the task or required context cannot be resolved, report that rather than
+  switching projects or inferring an approved decision. Evidence about an old
+  commit or a different worktree does not verify the current uncommitted work.
 - **Verify a required unchanged file:** Use `sleek verify unchanged <project-id>
   <task-id> <reference-commit> <task-commit> <path> --json`. Report the checked
   commits and outcome. The workspace list's `head` supplies the observed task
