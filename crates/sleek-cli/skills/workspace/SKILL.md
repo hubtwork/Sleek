@@ -54,10 +54,13 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   Show the exact file change, branch, and base commit before asking for review.
   A plan ID identifies the preview, not user approval. If approval is absent
   or the preview changed, leave the edit in place and do not apply it.
-  Only an already-authorized local operator should run
-  `sleek workspace finish-apply <project-id> <task-id> <path> --expect-plan <id> --message <message> --json`.
-  Do not widen host permissions or substitute a different file or task. If
-  apply rejects the preview as stale, obtain a fresh preview and review.
+  Run `sleek workspace finish-apply <project-id> <task-id> <path> --expect-plan <id> --message <message> --json`
+  only through an authorized local operator or a native approval for that exact
+  invocation. If the host offers one-time approval, show the exact invocation,
+  ask only for that action, and wait for the answer. Do not ask to save a broad
+  command rule, widen filesystem access, or substitute a different task or file.
+  If approval is denied or unavailable, leave the edit in place. If apply rejects
+  the preview as stale, obtain a fresh preview and review.
   `committed` is not verification: independently check the returned commit.
   For `committed_index_pending` or a lost response, do not retry or claim
   completion. Reinspect the named worktree, its commit and index before any
