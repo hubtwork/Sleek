@@ -49,6 +49,19 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   If the task or required context cannot be resolved, report that rather than
   switching projects or inferring an approved decision. Evidence about an old
   commit or a different worktree does not verify the current uncommitted work.
+- **Hand off one reviewed change:** In the selected task, use
+  `sleek workspace finish-plan <project-id> <task-id> <path> --json`.
+  Show the exact file change, branch, and base commit before asking for review.
+  A plan ID identifies the preview, not user approval. If approval is absent
+  or the preview changed, leave the edit in place and do not apply it.
+  Only an already-authorized local operator should run
+  `sleek workspace finish-apply <project-id> <task-id> <path> --expect-plan <id> --message <message> --json`.
+  Do not widen host permissions or substitute a different file or task. If
+  apply rejects the preview as stale, obtain a fresh preview and review.
+  `committed` is not verification: independently check the returned commit.
+  For `committed_index_pending` or a lost response, do not retry or claim
+  completion. Reinspect the named worktree, its commit and index before any
+  further change. This flow does not push or close the workspace.
 - **Verify a required unchanged file:** Use `sleek verify unchanged <project-id>
   <task-id> <reference-commit> <task-commit> <path> --json`. Report the checked
   commits and outcome. The workspace list's `head` supplies the observed task
