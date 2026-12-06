@@ -64,9 +64,11 @@ sparse 인덱스, assume-unchanged 경로,
 
 ## 검토할 변경 미리보기
 
-`sleek workspace finish-plan PROJECT TASK FILE --json`은 스테이징하지 않은
-추적 텍스트 파일 하나의 변경 전후 내용, 콘텐츠 해시, 작업 커밋과 트리를
-반환합니다. 저장소 기준 상대 경로를 명시하세요. 스테이징된 변경이나 다른
+`sleek workspace finish-plan PROJECT TASK FILE [FILE ...] --json`은 최대 16개의
+스테이징하지 않은 추적 텍스트 파일의 변경 전후 내용과 콘텐츠 해시, 작업
+커밋과 트리를 반환합니다. 저장소 기준 상대 경로를 각각 명시하세요. 파일이
+하나면 기존 JSON 형식을 유지하고, 여러 개면 `changes`에 담습니다. 파일
+순서를 바꿔도 같은 계획입니다. 스테이징된 변경이나 다른
 감지된 변경이 있거나, 작업 또는 파일 형식을 지원하지 않으면 거절합니다.
 스테이징, 커밋, 승인, 검증은 하지 않습니다. 파일이 바뀌면 다시 미리보기를 실행해 검토하세요.
 
@@ -78,12 +80,12 @@ sparse 인덱스, assume-unchanged 경로,
 않으며, 이전 커밋의 검사 결과가 미커밋 파일의 검증을 의미하지는 않습니다.
 
 검토를 끝낸 변경은 해당 작업의 Git 기록을 쓸 수 있는 기존 승인 환경에서
-`sleek workspace finish-apply PROJECT TASK FILE --expect-plan ID --message
+`sleek workspace finish-apply PROJECT TASK FILE [FILE ...] --expect-plan ID --message
 "커밋 메시지" --json`으로 마무리합니다. `ID`는 미리보기 결과의 `plan_id`이며,
 검토한 변경을 고정하는 값이지 승인 증명은 아닙니다. 에이전트가 자동으로 실행하면
 안 됩니다.
 
-같은 작업 브랜치에 선택한 파일의 검토된 내용만 서명 없이 로컬 커밋합니다.
+선택한 파일의 검토된 내용 전체를 같은 작업 브랜치에서 하나의 서명 없는 로컬 커밋으로 남깁니다.
 Git 훅을 실행하거나 푸시하지 않습니다. 커밋 시 훅, 서명 또는 콘텐츠 필터가
 필요한 프로젝트는 기존 절차를 사용하세요. Git이 스테이징 중 검토된 바이트를
 정규화해야 하면 적용을 거절합니다. `committed_index_pending`이면 커밋은 생성됐지만

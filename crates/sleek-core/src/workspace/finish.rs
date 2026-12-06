@@ -4,11 +4,27 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 #[derive(PartialEq, Eq)]
+pub struct FinishChange {
+    pub path: String,
+    pub before: String,
+    pub after: String,
+}
+
+impl FinishChange {
+    pub fn before_sha256(&self) -> String {
+        format!("{:x}", Sha256::digest(self.before.as_bytes()))
+    }
+
+    pub fn after_sha256(&self) -> String {
+        format!("{:x}", Sha256::digest(self.after.as_bytes()))
+    }
+}
+
+#[derive(PartialEq, Eq)]
 pub struct FinishSnapshot {
     pub commit: String,
     pub tree: String,
-    pub before: String,
-    pub after: String,
+    pub changes: Vec<FinishChange>,
 }
 
 pub struct FinishPlan {
@@ -16,8 +32,6 @@ pub struct FinishPlan {
     pub branch: String,
     pub snapshot: FinishSnapshot,
     pub id: String,
-    pub before_sha256: String,
-    pub after_sha256: String,
 }
 
 pub trait FinishRead {
@@ -26,7 +40,7 @@ pub trait FinishRead {
         project: &Project,
         workspace: &Path,
         branch: &str,
-        file: &str,
+        files: &[&str],
     ) -> Result<FinishSnapshot, String>;
 }
 
@@ -35,7 +49,6 @@ pub trait FinishWrite: FinishRead {
         &self,
         project: &Project,
         plan: &FinishPlan,
-        file: &str,
         message: &str,
     ) -> Result<AppliedFinish, String>;
 }
@@ -45,43 +58,80 @@ pub struct AppliedFinish {
     pub index_synchronized: bool,
 }
 
+const MAX_FILES: usize = 16;
+
 impl<R: ProjectRegistry, G: WorkspaceGit + FinishRead> Workspace<R, G> {
-    pub fn finish_plan(&self, project: &Id, task: &Id, file: &str) -> Result<FinishPlan, String> {
-        check_path(file)?;
-        if file.contains(':')
-            || file
-                .split('/')
-                .any(|part| part.eq_ignore_ascii_case(".git"))
-        {
-            return Err("use a regular repository file, not Git metadata".into());
+    pub fn finish_plan(
+        &self,
+        project: &Id,
+        task: &Id,
+        files: &[&str],
+    ) -> Result<FinishPlan, String> {
+        if files.is_empty() || files.len() > MAX_FILES {
+            return Err("select between 1 and 16 tracked files to review".into());
+        }
+        let mut files = files.to_vec();
+        files.sort_unstable();
+        if files.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err("select each reviewed file only once".into());
+        }
+        for file in &files {
+            check_path(file)?;
+            if file.contains(':')
+                || file
+                    .split('/')
+                    .any(|part| part.eq_ignore_ascii_case(".git"))
+            {
+                return Err("use a regular repository file, not Git metadata".into());
+            }
         }
         let source = self.registered(project)?;
         let workspace = self.worktrees.join(project.as_str()).join(task.as_str());
         let branch = task_branch(task);
-        let snapshot = self.git.read_finish(&source, &workspace, &branch, file)?;
+        let snapshot = self.git.read_finish(&source, &workspace, &branch, &files)?;
         check_commit(&snapshot.commit)?;
         check_commit(&snapshot.tree)?;
-        if snapshot.before == snapshot.after {
-            return Err("the selected file is unchanged".into());
+        if !snapshot
+            .changes
+            .iter()
+            .map(|change| change.path.as_str())
+            .eq(files)
+        {
+            return Err("preview did not return exactly the selected files".into());
         }
-        let before_sha256 = format!("{:x}", Sha256::digest(snapshot.before.as_bytes()));
-        let after_sha256 = format!("{:x}", Sha256::digest(snapshot.after.as_bytes()));
+        if snapshot
+            .changes
+            .iter()
+            .any(|change| change.before == change.after)
+        {
+            return Err("a selected file is unchanged".into());
+        }
         let path = workspace.to_str().ok_or("workspace path must be UTF-8")?;
+        let version = if snapshot.changes.len() == 1 {
+            "sleek-finish-plan-v1"
+        } else {
+            "sleek-finish-plan-v2"
+        };
         let mut digest = Sha256::new();
-        for field in [
-            "sleek-finish-plan-v1",
+        let mut field = |value: &str| {
+            digest.update((value.len() as u64).to_be_bytes());
+            digest.update(value.as_bytes());
+        };
+        for value in [
+            version,
             project.as_str(),
             task.as_str(),
             path,
             &branch,
             &snapshot.commit,
             &snapshot.tree,
-            file,
-            &before_sha256,
-            &after_sha256,
         ] {
-            digest.update((field.len() as u64).to_be_bytes());
-            digest.update(field.as_bytes());
+            field(value);
+        }
+        for change in &snapshot.changes {
+            field(&change.path);
+            field(&change.before_sha256());
+            field(&change.after_sha256());
         }
         let id = format!("{:x}", digest.finalize());
         Ok(FinishPlan {
@@ -89,8 +139,6 @@ impl<R: ProjectRegistry, G: WorkspaceGit + FinishRead> Workspace<R, G> {
             branch,
             snapshot,
             id,
-            before_sha256,
-            after_sha256,
         })
     }
 }
@@ -100,7 +148,7 @@ impl<R: ProjectRegistry, G: WorkspaceGit + FinishWrite> Workspace<R, G> {
         &self,
         project: &Id,
         task: &Id,
-        file: &str,
+        files: &[&str],
         expected_plan: &str,
         message: &str,
     ) -> Result<AppliedFinish, String> {
@@ -108,13 +156,13 @@ impl<R: ProjectRegistry, G: WorkspaceGit + FinishWrite> Workspace<R, G> {
         {
             return Err("provide a one-line commit message up to 512 bytes".into());
         }
-        let plan = self.finish_plan(project, task, file)?;
+        let plan = self.finish_plan(project, task, files)?;
         if plan.id != expected_plan {
             return Err(
                 "finish plan no longer matches this task and change; review a new preview".into(),
             );
         }
         self.git
-            .apply_finish(&self.registered(project)?, &plan, file, message)
+            .apply_finish(&self.registered(project)?, &plan, message)
     }
 }

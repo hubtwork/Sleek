@@ -1958,6 +1958,99 @@ fn finish_apply_commits_only_the_reviewed_file_in_its_existing_task() {
 }
 
 #[test]
+fn finish_applies_one_exact_reviewed_set_or_keeps_it_uncommitted() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::write(source.join("second file.txt"), "second baseline\n").unwrap();
+    fixture_git(&source, &["add", "second file.txt"]);
+    fixture_git(&source, &["commit", "-m", "Track another file"]);
+    register_fixture(&fixture, &source);
+    let path = workspace_fixture(&fixture, "review-set");
+    let peer = workspace_fixture(&fixture, "peer");
+    let base = fixture_git(&path, &["rev-parse", "HEAD"]);
+    let tracked = path.join("tracked.txt");
+    let second = path.join("second file.txt");
+    let index = path.join(fixture_git(&path, &["rev-parse", "--git-path", "index"]));
+    let baseline_index = fs::read(&index).unwrap();
+    fs::write(&tracked, "reviewed first\n").unwrap();
+    fs::write(&second, "reviewed second\n").unwrap();
+    let preview = |files: &[&str]| {
+        let mut args = vec!["workspace", "finish-plan", "demo", "review-set"];
+        args.extend_from_slice(files);
+        args.push("--json");
+        fixture.run(&args)
+    };
+    let apply = |files: &[&str], id: &str| {
+        fixture
+            .command()
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
+            .args(["workspace", "finish-apply", "demo", "review-set"])
+            .args(files)
+            .args([
+                "--expect-plan",
+                id,
+                "--message",
+                "Review two files",
+                "--json",
+            ])
+            .output()
+            .unwrap()
+    };
+    let files = ["tracked.txt", "second file.txt"];
+    let reversed = [files[1], files[0]];
+    let plan = json_success(preview(&files));
+    assert_eq!(plan["changes"][0]["path"], files[1]);
+    assert_eq!(plan["changes"][0]["after"], "reviewed second\n");
+    assert_eq!(plan["changes"][1]["path"], files[0]);
+    assert_eq!(plan["changes"][1]["after"], "reviewed first\n");
+    assert_eq!(plan, json_success(preview(&reversed)));
+    assert!(!preview(&[files[0], files[0]]).status.success());
+    let id = plan["plan_id"].as_str().unwrap();
+    assert!(!apply(&files, "unknown approval").status.success());
+    assert!(!apply(&files[..1], id).status.success());
+    fs::write(&second, "changed after review\n").unwrap();
+    assert!(!apply(&files, id).status.success());
+    assert_eq!(text_at(&second), "changed after review\n");
+    fs::write(&second, "reviewed second\n").unwrap();
+    let extra = path.join("unrelated.txt");
+    fs::write(&extra, "leave this alone").unwrap();
+    assert!(!apply(&files, id).status.success());
+    assert_eq!(text_at(&extra), "leave this alone");
+    assert_eq!(fs::read(&index).unwrap(), baseline_index);
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), base);
+    fs::remove_file(extra).unwrap();
+
+    let result = json_success(apply(&reversed, id));
+    assert_eq!(result["status"], "committed");
+    assert_eq!(result["paths"], serde_json::json!(reversed));
+    assert_eq!(result["verification"], "not_verified");
+    let tip = result["commit"].as_str().unwrap();
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), tip);
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD^"]), base);
+    assert_eq!(
+        fixture_git(&path, &["show", &format!("{tip}:tracked.txt")]),
+        "reviewed first"
+    );
+    assert_eq!(
+        fixture_git(&path, &["show", &format!("{tip}:second file.txt")]),
+        "reviewed second"
+    );
+    assert_eq!(
+        fixture_git(
+            &path,
+            &["diff-tree", "--no-commit-id", "--name-only", "-r", tip]
+        ),
+        "second file.txt\ntracked.txt"
+    );
+    assert!(fixture_git(&path, &["status", "--porcelain"]).is_empty());
+    assert_eq!(fixture_git(&peer, &["rev-parse", "HEAD"]), base);
+    assert_eq!(fixture_git(&source, &["rev-parse", "HEAD"]), base);
+}
+
+#[test]
 fn finish_apply_refuses_bytes_that_git_would_normalize() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);

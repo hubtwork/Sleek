@@ -1,6 +1,8 @@
 use super::git::{git, run, GitWorktrees};
 use super::lifecycle::{configure, finish_target, gitdir};
-use sleek_core::workspace::{AppliedFinish, FinishPlan, FinishRead, FinishWrite, Project};
+use sleek_core::workspace::{
+    AppliedFinish, FinishChange, FinishPlan, FinishRead, FinishWrite, Project,
+};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -12,14 +14,19 @@ impl FinishWrite for GitWorktrees {
         &self,
         project: &Project,
         plan: &FinishPlan,
-        file: &str,
         message: &str,
     ) -> Result<AppliedFinish, String> {
         let path = &plan.workspace;
         let repo = finish_target(&self.home, project, path, &plan.branch)?;
         let control = gitdir(&repo, path)?;
+        let files: Vec<_> = plan
+            .snapshot
+            .changes
+            .iter()
+            .map(|change| change.path.as_str())
+            .collect();
         let mut lock = IndexLock::acquire(&control)?;
-        if self.read_finish(project, path, &plan.branch, file)? != plan.snapshot {
+        if self.read_finish(project, path, &plan.branch, &files)? != plan.snapshot {
             return Err("the reviewed change changed before applying".into());
         }
         let scratch = IndexScratch::create(&control)?;
@@ -32,27 +39,9 @@ impl FinishWrite for GitWorktrees {
         let commit = &plan.snapshot.commit;
         fs::copy(control.join("index"), &temporary_index)
             .map_err(|_| "could not copy task index while locked")?;
-        let entry = run(
-            configure(git(path)).args(["--literal-pathspecs", "ls-tree", "-z", commit, "--", file]),
-            "read reviewed Git file mode",
-        )?;
-        let mode = match entry.split(|byte| *byte == b' ').next() {
-            Some(b"100644") => "100644",
-            Some(b"100755") => "100755",
-            _ => return Err("unsupported reviewed Git file mode".into()),
-        };
-        let contents = plan.snapshot.after.as_bytes();
-        reject_filtered_contents(path, file, contents)?;
-        let blob = hash_blob(
-            configure(git(path)),
-            &["-w", "--no-filters", "--stdin"],
-            contents,
-        )?;
-        let entry = format!("{mode},{blob},{file}");
-        run(
-            prepared().args(["update-index", "--cacheinfo", &entry]),
-            "stage approved content in isolated Git index",
-        )?;
+        for change in &plan.snapshot.changes {
+            stage_reviewed(path, &temporary_index, commit, change)?;
+        }
         let tree = object(run(
             prepared().arg("write-tree"),
             "write reviewed Git tree",
@@ -70,7 +59,17 @@ impl FinishWrite for GitWorktrees {
             ]),
             "validate that the prepared tree changes only the reviewed file",
         )?;
-        if changed != format!("{file}\0").as_bytes() {
+        let mut actual: Vec<_> = changed
+            .strip_suffix(&[0])
+            .unwrap_or(&changed)
+            .split(|byte| *byte == 0)
+            .collect();
+        actual.sort_unstable();
+        if !actual
+            .iter()
+            .copied()
+            .eq(files.iter().map(|file| file.as_bytes()))
+        {
             return Err("the prepared tree includes changes outside the reviewed file".into());
         }
         let result = run(
@@ -90,7 +89,7 @@ impl FinishWrite for GitWorktrees {
         )?;
         let next = object(result)?;
         lock.prepare(&temporary_index)?;
-        if self.read_finish(project, path, &plan.branch, file)? != plan.snapshot {
+        if self.read_finish(project, path, &plan.branch, &files)? != plan.snapshot {
             return Err("the reviewed change changed before updating the task branch".into());
         }
         let branch = format!("refs/heads/{}", plan.branch);
@@ -103,6 +102,41 @@ impl FinishWrite for GitWorktrees {
             index_synchronized: lock.publish(),
         })
     }
+}
+
+fn stage_reviewed(
+    path: &Path,
+    index: &Path,
+    commit: &str,
+    change: &FinishChange,
+) -> Result<(), String> {
+    let file = change.path.as_str();
+    let entry = run(
+        configure(git(path)).args(["--literal-pathspecs", "ls-tree", "-z", commit, "--", file]),
+        "read reviewed Git file mode",
+    )?;
+    let mode = match entry.split(|byte| *byte == b' ').next() {
+        Some(b"100644") => "100644",
+        Some(b"100755") => "100755",
+        _ => return Err("unsupported reviewed Git file mode".into()),
+    };
+    let contents = change.after.as_bytes();
+    reject_filtered_contents(path, file, contents)?;
+    let blob = hash_blob(
+        configure(git(path)),
+        &["-w", "--no-filters", "--stdin"],
+        contents,
+    )?;
+    let entry = format!("{mode},{blob},{file}");
+    run(
+        configure(git(path)).env("GIT_INDEX_FILE", index).args([
+            "update-index",
+            "--cacheinfo",
+            &entry,
+        ]),
+        "stage approved content in isolated Git index",
+    )?;
+    Ok(())
 }
 
 fn object(bytes: Vec<u8>) -> Result<String, String> {
