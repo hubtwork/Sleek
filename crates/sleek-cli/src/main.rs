@@ -17,6 +17,7 @@ Sleek: shared repository workflow for coding agents
 
 Usage:
   sleek setup [--dry-run|--apply] [--agent <codex|claude|gemini>] [--profile <absolute-dir>]
+  sleek setup --dry-run --agent <codex|claude|gemini> --workspace <project-id> <task-id>
   sleek sync
   sleek doctor [--workspace <project-id> <task-id> [--json]]
   sleek init <codex|claude|gemini|all>

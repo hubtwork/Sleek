@@ -577,6 +577,84 @@ fn workspace_close_previews_then_removes_git_link_and_checkout() {
 }
 
 #[test]
+fn setup_previews_consent_only_for_a_named_workspace_without_applying_it() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let path = workspace_fixture(&fixture, "selected");
+    let bin = fixture.native("host-bin");
+    #[cfg(windows)]
+    let codex = bin.join("codex.cmd");
+    #[cfg(not(windows))]
+    let codex = bin.join("codex");
+    fs::write(&codex, "this executable must not be run").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&codex, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let mut paths = vec![bin];
+    paths.extend(
+        std::env::var_os("PATH")
+            .iter()
+            .flat_map(std::env::split_paths),
+    );
+    let path_env = std::env::join_paths(paths).unwrap();
+    let home = fixture.0.join("test-home");
+    let no_task = expect_success(fixture.run(&["setup", "--dry-run"]));
+    assert!(no_task.contains("deferred until a managed workspace is selected"));
+
+    let command = |args: &[&str]| {
+        fixture
+            .command()
+            .env("PATH", &path_env)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let preview = expect_success(command(&[
+        "setup",
+        "--dry-run",
+        "--agent",
+        "codex",
+        "--workspace",
+        "demo",
+        "selected",
+    ]));
+    assert!(preview.contains("codex CLI on PATH:"));
+    assert!(preview.contains("Commit target: refs/heads/sleek/selected"));
+    assert!(preview.contains("Host consent: not checked; commit permission: not verified"));
+    assert!(preview.contains("one-time approval"));
+    assert!(!preview.contains("Shared Git storage"));
+    assert_eq!(text_at(&path.join("tracked.txt")), "first");
+    assert!(!home.join(".codex").exists());
+    assert!(!home.join(".sleek/attachments.v1").exists());
+
+    let apply = command(&[
+        "setup",
+        "--apply",
+        "--agent",
+        "codex",
+        "--workspace",
+        "demo",
+        "selected",
+    ]);
+    assert!(!apply.status.success());
+    assert!(!home.join(".sleek/workflow.md").exists());
+    let unknown = command(&[
+        "setup",
+        "--dry-run",
+        "--agent",
+        "codex",
+        "--workspace",
+        "demo",
+        "missing",
+    ]);
+    assert!(!unknown.status.success());
+    assert!(!String::from_utf8_lossy(&unknown.stdout).contains("Commit target:"));
+}
+
+#[test]
 fn workspace_doctor_reports_the_named_task_without_granting_or_writing() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);

@@ -2,6 +2,7 @@
 use crate::{setup_home, sleek_home, user_home};
 use sleek_adapters::{native_host::NativeHost, Agent};
 use sleek_core::managed::{inspect, reconcile, ManagedState};
+use sleek_core::workspace::Id;
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -31,8 +32,27 @@ enum Mode {
     Apply,
 }
 
+struct SetupOptions {
+    mode: Mode,
+    agent: Option<Agent>,
+    explicit: Option<PathBuf>,
+    task: Option<(Id, Id)>,
+}
+
 pub fn setup(args: &[String]) -> Result<(), String> {
-    let (mode, agent, explicit) = parse_setup(args)?;
+    let SetupOptions {
+        mode,
+        agent,
+        explicit,
+        task,
+    } = parse_setup(args)?;
+    if let Some((project, task)) = task {
+        return preview_task_consent(
+            agent.ok_or("--workspace requires --agent")?,
+            &project,
+            &task,
+        );
+    }
     let home = sleek_home()?;
     let anchors = user_home()?;
     let manifest = home.join(MANIFEST);
@@ -80,6 +100,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
         return Err(format!("no changes made: {}", blocked.join("; ")));
     }
     if mode == Mode::Preview {
+        println!("Task commit approval is deferred until a managed workspace is selected.");
         println!("Preview only; no files were written.");
         return Ok(());
     }
@@ -238,8 +259,31 @@ pub fn doctor() -> Result<(), String> {
     Ok(())
 }
 
-fn report_native_host(agent: Agent, home: &Path) {
-    let found = NativeHost::discover(agent, home);
+fn preview_task_consent(agent: Agent, project: &Id, task: &Id) -> Result<(), String> {
+    let paths = crate::workspace::service(&sleek_home()?).inspect_git_paths(project, task)?;
+    let found = NativeHost::discover(agent, &user_home()?);
+    println!(
+        "Workspace: {}/{} at {}",
+        project.as_str(),
+        task.as_str(),
+        paths.checkout.display()
+    );
+    println!("Commit target: {}", paths.task_ref);
+    println!("Task Git index: {}", paths.index.display());
+    let detected = report_host_locations(agent, &found);
+    println!("Host consent: not checked; commit permission: not verified.");
+    let guidance = match (detected, agent) {
+        (false, _) => "No runtime detected in checked locations. No approval route selected.",
+        (true, Agent::Codex) => "After reviewing the exact finish plan, use the host's one-time approval for the matching finish-apply command if offered. A saved profile only applies when the host actually selects it.",
+        (true, Agent::Claude) => "Use the host's own approval for the reviewed finish action if offered. An allowed command is separate from the filesystem permission needed for the task index.",
+        (true, Agent::Gemini) => "No native finish approval route has been verified by Sleek for this host.",
+    };
+    println!("{guidance}");
+    println!("Review only; no settings, permissions or workspace files were changed.");
+    Ok(())
+}
+
+fn report_host_locations(agent: Agent, found: &NativeHost) -> bool {
     let id = agent.id();
     if let Some(cli) = &found.cli {
         println!("{id} CLI on PATH: {}", cli.display());
@@ -249,8 +293,16 @@ fn report_native_host(agent: Agent, home: &Path) {
     }
     if found.cli.is_none() && found.desktop.is_none() {
         println!("{id} runtime: not detected in checked locations");
+        return false;
+    }
+    true
+}
+
+fn report_native_host(agent: Agent, home: &Path) {
+    if !report_host_locations(agent, &NativeHost::discover(agent, home)) {
         return;
     }
+    let id = agent.id();
     match agent {
         Agent::Codex | Agent::Claude => println!(
             "{id} commit permission: not verified. If blocked, approve only the reviewed Sleek finish action in the host. Instruction attachment does not grant Git writes."
@@ -261,10 +313,11 @@ fn report_native_host(agent: Agent, home: &Path) {
     }
 }
 
-fn parse_setup(args: &[String]) -> Result<(Mode, Option<Agent>, Option<PathBuf>), String> {
+fn parse_setup(args: &[String]) -> Result<SetupOptions, String> {
     let mut mode = None;
     let mut agent = None;
     let mut profile = None;
+    let mut task = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -285,17 +338,29 @@ fn parse_setup(args: &[String]) -> Result<(Mode, Option<Agent>, Option<PathBuf>)
                 }
                 profile = Some(path);
             }
+            "--workspace" if task.is_none() => {
+                let project =
+                    Id::parse(args.next().ok_or("--workspace needs a project and task")?)?;
+                let selected =
+                    Id::parse(args.next().ok_or("--workspace needs a project and task")?)?;
+                task = Some((project, selected));
+            }
             _ => return Err(format!("unexpected or repeated setup argument '{arg}'")),
         }
     }
     if profile.is_some() && agent.is_none() {
         return Err("--profile requires --agent".into());
     }
-    Ok((
-        mode.ok_or("choose setup --dry-run or setup --apply")?,
+    let mode = mode.ok_or("choose setup --dry-run or setup --apply")?;
+    if task.is_some() && (mode != Mode::Preview || agent.is_none() || profile.is_some()) {
+        return Err("--workspace requires --dry-run and --agent, without --profile".into());
+    }
+    Ok(SetupOptions {
+        mode,
         agent,
-        profile,
-    ))
+        explicit: profile,
+        task,
+    })
 }
 
 fn plan_setup(

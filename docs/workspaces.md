@@ -66,6 +66,11 @@ still apply.
 
 ## Diagnose a host permission problem
 
+Run `sleek setup --dry-run --agent codex --workspace PROJECT TASK` (or
+`--agent claude`) to preview the commit target and the host's approval route.
+It works without attaching a profile and never modifies settings. Setup with no
+workspace does not ask for a Git grant.
+
 `sleek doctor --workspace PROJECT TASK --json` identifies the managed checkout,
 task-specific Git metadata and index, shared Git storage, and the named task ref.
 It is read-only: detecting these paths does not verify or grant write permission.
