@@ -92,11 +92,17 @@ decision commit.
 An agent session ID is not needed. A previous check is not evidence about
 uncommitted files in the new session.
 
-To finish a reviewed preview locally, use an already authorized shell with
-normal write access to the task's Git metadata. Explicitly pass the preview's
+To finish a reviewed preview locally, use an already authorized shell or the
+host's one-time approval for the exact invocation below. Pass the preview's
 `plan_id` to `sleek workspace finish-apply PROJECT TASK FILE [FILE ...] --expect-plan ID
---message "message" --json`. Do not run it automatically on behalf of an agent.
-A plan ID binds the reviewed content; it is not an approval receipt.
+--message "message" --json`. A plan ID binds the reviewed content; it is not an
+approval receipt.
+
+In the Codex CLI confirmation, choose **Yes, proceed** for the reviewed command
+rather than saving a rule for future commands. If the host does not offer
+one-time approval, or approval is denied, keep the edits in place. Sleek does not
+change host settings. A saved permission profile can grant Git access without
+certifying that anyone reviewed this particular edit.
 
 The complete reviewed set becomes one commit on the same task branch. This creates
 an unsigned local commit without running Git hooks or pushing. Use the project's
