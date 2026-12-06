@@ -106,7 +106,11 @@ impl TaskSnapshotRead for GitWorktrees {
     }
 }
 
-fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<String, SnapshotReadError> {
+pub(super) fn read_blob(
+    repo: &Path,
+    commit: &str,
+    path: &str,
+) -> Result<String, SnapshotReadError> {
     let entry = capture(
         local(repo).arg("--literal-pathspecs").args([
             "ls-tree",

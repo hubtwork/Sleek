@@ -1,3 +1,4 @@
+mod finish;
 mod git;
 mod lifecycle;
 mod read;

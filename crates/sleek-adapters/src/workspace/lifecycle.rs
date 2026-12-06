@@ -9,6 +9,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{fs, io};
 
+const ACTIVE_GIT_MARKERS: &[&str] = &[
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "rebase-apply",
+    "rebase-merge",
+    "sequencer",
+    "BISECT_START",
+];
+
 struct GitRecord {
     path: PathBuf,
     branch: Option<String>,
@@ -53,6 +63,37 @@ pub(super) fn list(
         });
     }
     Ok(list)
+}
+
+pub(super) fn finish_target(
+    home: &Path,
+    project: &Project,
+    path: &Path,
+    branch: &str,
+) -> Result<PathBuf, String> {
+    let (repo, directory) = layout(home, project)?.ok_or("managed worktree is unavailable")?;
+    if path.parent() != Some(directory.as_path()) || !existing_dir(path)? {
+        return Err("managed worktree is unavailable".into());
+    }
+    let listed = records(&repo)?;
+    let mut matching = listed
+        .iter()
+        .filter(|entry| !entry.bare && same_path(&entry.path, path));
+    let entry = matching.next().ok_or("worktree is not registered")?;
+    if matching.next().is_some()
+        || entry.branch.as_deref() != Some(branch)
+        || entry.locked
+        || entry.prunable
+    {
+        return Err("worktree must be available on its registered task branch".into());
+    }
+    let control = gitdir(&repo, path)?;
+    for indicator in ACTIVE_GIT_MARKERS {
+        if present(&control.join(indicator))? {
+            return Err("finish preview requires no active Git operation".into());
+        }
+    }
+    Ok(repo)
 }
 
 pub(super) fn close(
@@ -166,15 +207,7 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, C
             "worktree HEAD no longer points to the expected task branch",
         ));
     }
-    for indicator in [
-        "MERGE_HEAD",
-        "CHERRY_PICK_HEAD",
-        "REVERT_HEAD",
-        "rebase-apply",
-        "rebase-merge",
-        "sequencer",
-        "BISECT_START",
-    ] {
+    for indicator in ACTIVE_GIT_MARKERS {
         if present(&control.join(indicator))? {
             return Err(CloseError::blocked(
                 CloseBlocker::ActiveGitOperation,
@@ -388,7 +421,7 @@ fn git_line(bytes: &[u8]) -> Result<&str, String> {
     Ok(line)
 }
 
-fn configure(mut command: Command) -> Command {
+pub(super) fn configure(mut command: Command) -> Command {
     // Local runtime inspection must not mutate Git's index or run a global
     // fsmonitor/hook. No network access is needed to list or close.
     let disabled = if cfg!(windows) { "NUL" } else { "/dev/null" };

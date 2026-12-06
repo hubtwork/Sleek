@@ -1809,3 +1809,55 @@ fn dashboard_live_http_refreshes_and_rejects_non_local_requests() {
     assert!(recovered.contains("id=\"cli-total\">1</strong>"));
     assert!(recovered.contains("id=\"codex-completions\">1</strong>"));
 }
+
+#[test]
+fn finish_plan_previews_one_managed_text_change_without_staging() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let path = workspace_fixture(&fixture, "finish");
+    let head = fixture_git(&path, &["rev-parse", "HEAD"]);
+    let tree = fixture_git(&path, &["rev-parse", "HEAD^{tree}"]);
+    let index = path.join(fixture_git(&path, &["rev-parse", "--git-path", "index"]));
+    let original_index = fs::read(&index).unwrap();
+    let file = path.join("tracked.txt");
+    let before = text_at(&file);
+    fs::write(&file, "reviewed replacement\n").unwrap();
+    let preview = || {
+        fixture.run(&[
+            "workspace",
+            "finish-plan",
+            "demo",
+            "finish",
+            "tracked.txt",
+            "--json",
+        ])
+    };
+    let plan = json_success(preview());
+    assert_eq!(plan["status"], "preview");
+    assert_eq!(plan["branch"], "sleek/finish");
+    assert_eq!(plan["commit"], head);
+    assert_eq!(plan["tree"], tree);
+    assert_eq!(plan["before"], before);
+    assert_eq!(plan["after"], "reviewed replacement\n");
+    assert_ne!(plan["before_sha256"], plan["after_sha256"]);
+    assert_eq!(plan["after_sha256"].as_str().unwrap().len(), 64);
+
+    fs::write(&file, "changed after the first preview").unwrap();
+    let changed = json_success(preview());
+    assert_eq!(plan["commit"], changed["commit"]);
+    assert_ne!(plan["after_sha256"], changed["after_sha256"]);
+
+    let extra = path.join("user-notes.txt");
+    fs::write(&extra, "do not include").unwrap();
+    assert!(!preview().status.success());
+    assert_eq!(text_at(&extra), "do not include");
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), head);
+    assert_eq!(fs::read(&index).unwrap(), original_index);
+    fs::remove_file(&extra).unwrap();
+    fixture_git(&path, &["add", "tracked.txt"]);
+    let staged_index = fs::read(&index).unwrap();
+    assert!(!preview().status.success());
+    assert_eq!(fs::read(&index).unwrap(), staged_index);
+    assert!(fixture_git(&source, &["status", "--porcelain"]).is_empty());
+}
