@@ -23,11 +23,48 @@ pub struct SearchResults {
     pub truncated: bool,
 }
 
+pub enum SnapshotReadError {
+    SnapshotUnavailable(String),
+    DocumentUnavailable(String),
+    Other(String),
+}
+
+impl SnapshotReadError {
+    fn with_context(self, wrap: impl FnOnce(String) -> String) -> Self {
+        match self {
+            Self::SnapshotUnavailable(message) => Self::SnapshotUnavailable(wrap(message)),
+            Self::DocumentUnavailable(message) => Self::DocumentUnavailable(wrap(message)),
+            Self::Other(message) => Self::Other(wrap(message)),
+        }
+    }
+}
+
+impl From<String> for SnapshotReadError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+impl From<SnapshotReadError> for String {
+    fn from(error: SnapshotReadError) -> Self {
+        match error {
+            SnapshotReadError::SnapshotUnavailable(message)
+            | SnapshotReadError::DocumentUnavailable(message)
+            | SnapshotReadError::Other(message) => message,
+        }
+    }
+}
+
 pub trait ProjectRead {
     /// Fetch a registered baseline. Never substitute a cached revision when fetching fails.
     fn inspect(&self, project: &Project) -> Result<Inspected, String>;
     /// Read a regular UTF-8 file from an exact revision reachable from the inspected baseline.
-    fn read(&self, project: &Project, commit: &str, path: &str) -> Result<String, String>;
+    fn read(
+        &self,
+        project: &Project,
+        commit: &str,
+        path: &str,
+    ) -> Result<String, SnapshotReadError>;
     /// Search literal, case-sensitive text at an exact revision reachable from the inspected baseline.
     fn search(
         &self,
@@ -46,7 +83,9 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
     pub fn read(&self, project: &Id, commit: &str, path: &str) -> Result<String, String> {
         check_commit(commit)?;
         check_path(path)?;
-        self.git.read(&self.registered(project)?, commit, path)
+        self.git
+            .read(&self.registered(project)?, commit, path)
+            .map_err(String::from)
     }
 
     pub fn accepted_decision(
@@ -54,31 +93,36 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
         project: &Id,
         commit: &str,
         key: &Id,
-    ) -> Result<AcceptedDecision, String> {
+    ) -> Result<AcceptedDecision, SnapshotReadError> {
         check_commit(commit)?;
         let project = self.registered(project)?;
         let anchor = format!(".sleek/decisions/{}.ref", key.as_str());
-        let reference = self
-            .git
-            .read(&project, commit, &anchor)
-            .map_err(|err| format!("cannot resolve accepted decision at {anchor}: {err}"))?;
+        let reference = self.git.read(&project, commit, &anchor).map_err(|err| {
+            err.with_context(|message| {
+                format!("cannot resolve accepted decision at {anchor}: {message}")
+            })
+        })?;
         let mut lines = reference.lines();
         let path = lines
             .next()
             .filter(|line| !line.is_empty() && line.trim() == *line);
         let Some(path) = path.filter(|_| lines.next().is_none()) else {
-            return Err(format!(
+            return Err(SnapshotReadError::DocumentUnavailable(format!(
                 "{anchor} must contain exactly one repository-relative path"
-            ));
+            )));
         };
-        check_path(path).map_err(|err| format!("invalid target in {anchor}: {err}"))?;
+        check_path(path).map_err(|err| {
+            SnapshotReadError::DocumentUnavailable(format!("invalid target in {anchor}: {err}"))
+        })?;
         if path.starts_with(".sleek/decisions/") {
-            return Err(format!(
+            return Err(SnapshotReadError::DocumentUnavailable(format!(
                 "{anchor} must point to a document, not another decision reference"
-            ));
+            )));
         }
         let text = self.git.read(&project, commit, path).map_err(|err| {
-            format!("cannot read the accepted document referenced by {anchor}: {err}")
+            err.with_context(|message| {
+                format!("cannot read the accepted document referenced by {anchor}: {message}")
+            })
         })?;
         Ok(AcceptedDecision {
             anchor,

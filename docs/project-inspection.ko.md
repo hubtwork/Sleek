@@ -49,6 +49,10 @@ sleek project decision demo "$COMMIT" output --json
 대체하지 않습니다. 참조는 프로젝트가 선택한 결정을 나타냅니다. Sleek이
 검토 여부를 증명하거나 문서 내용을 실행하는 기능은 아닙니다.
 
+JSON 오류의 `error.next`가 `inspect_project`이면 프로젝트를 다시
+조회합니다. `confirm_decision`이면 조회한 스냅샷에서 결정을 찾을 수
+없으므로 적용할 결정을 확인합니다. 다른 오류는 다음 행동을 지정하지 않습니다.
+
 ## 선택 사항: GitHub 저장소 식별자
 
 Git 접속 주소와 GitHub API의 대상은 별개입니다. 예를 들어 Git SSH 별칭으로는

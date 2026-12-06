@@ -52,6 +52,10 @@ falling back to the local checkout. The committed reference declares which
 decision the project selected; Sleek does not verify that it was reviewed or
 execute instructions in the document.
 
+In JSON errors, `error.next` is `inspect_project` when the pinned snapshot is
+unavailable and `confirm_decision` when the decision cannot be resolved from
+a readable snapshot. Other errors do not prescribe a next step.
+
 ## Optional GitHub identity
 
 Git transfer and GitHub API identity are independent. For example, a Git SSH

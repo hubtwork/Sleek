@@ -3,8 +3,8 @@ use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
 use sleek_adapters::GhRepository;
 use sleek_core::observability::{Operation, Outcome};
 use sleek_core::workspace::{
-    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, Project, Source,
-    Workspace,
+    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, Project,
+    SnapshotReadError, Source, Workspace,
 };
 use std::path::Path;
 
@@ -13,6 +13,7 @@ const SKILL: &str = include_str!("../skills/workspace/SKILL.md");
 struct RequestError {
     message: String,
     close_blocker: Option<CloseBlocker>,
+    next: Option<&'static str>,
 }
 
 impl From<String> for RequestError {
@@ -20,6 +21,7 @@ impl From<String> for RequestError {
         Self {
             message,
             close_blocker: None,
+            next: None,
         }
     }
 }
@@ -34,7 +36,23 @@ impl From<CloseError> for RequestError {
     fn from(error: CloseError) -> Self {
         Self {
             close_blocker: error.blocker(),
+            next: None,
             message: error.into_message(),
+        }
+    }
+}
+
+impl From<SnapshotReadError> for RequestError {
+    fn from(error: SnapshotReadError) -> Self {
+        let next = match &error {
+            SnapshotReadError::SnapshotUnavailable(_) => Some("inspect_project"),
+            SnapshotReadError::DocumentUnavailable(_) => Some("confirm_decision"),
+            SnapshotReadError::Other(_) => None,
+        };
+        Self {
+            message: error.into(),
+            close_blocker: None,
+            next,
         }
     }
 }
@@ -67,6 +85,9 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
                     _ => "blocked",
                 });
                 body["reason"] = json!(blocker.as_str());
+            }
+            if let Some(next) = error.next {
+                body["next"] = json!(next);
             }
             println!("{}", json!({"error": body}));
             Err("workspace request failed (see JSON result)".into())

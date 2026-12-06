@@ -940,8 +940,15 @@ fn project_decision_uses_only_the_explicit_reference_at_the_pinned_commit() {
         let denial: serde_json::Value = serde_json::from_slice(&denied.stdout).unwrap();
         let message = denial["error"]["message"].as_str().unwrap();
         assert!(message.contains(reason), "{key}: {message}");
+        assert_eq!(denial["error"]["next"], "confirm_decision");
         assert!(denial.get("text").is_none());
     }
+    let unknown = "f".repeat(latest.len());
+    let unavailable = fixture.run(&["project", "decision", "demo", &unknown, "output", "--json"]);
+    assert!(!unavailable.status.success());
+    let denial: serde_json::Value = serde_json::from_slice(&unavailable.stdout).unwrap();
+    assert_eq!(denial["error"]["next"], "inspect_project");
+    assert!(denial.get("text").is_none());
     assert_eq!(text_at(&source.join(anchor)), "docs/proposed.md\n");
     assert!(!fixture
         .0
