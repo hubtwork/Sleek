@@ -1,5 +1,6 @@
 mod attach;
 mod dashboard;
+mod feedback;
 mod observability;
 mod verify;
 mod workspace;
@@ -40,6 +41,9 @@ Usage:
   sleek verify unchanged <project-id> <task-id> <reference-commit> <task-commit> <path> [--json]
   sleek events [--limit N] [--json]
   sleek stats [--json]
+  sleek feedback add --kind <category>
+  sleek feedback list [--kind <category>] [--json]
+  sleek feedback remove <id>
   sleek dashboard [--no-browser]
   sleek dashboard --html > sleek-dashboard.html
   sleek observe codex-post-tool-use
@@ -81,6 +85,7 @@ fn run(args: &[String]) -> Result<(), String> {
         [command, rest @ ..] if matches!(command.as_str(), "project" | "workspace") => {
             workspace::run(command, rest)?;
         }
+        [command, rest @ ..] if command == "feedback" => feedback::run(rest)?,
         [command, rest @ ..] if command == "verify" => verify::run(rest)?,
         [command] if command == "setup" => {
             setup_home()?;

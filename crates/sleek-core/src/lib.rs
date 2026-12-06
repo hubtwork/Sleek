@@ -14,3 +14,5 @@ pub mod managed;
 pub mod workspace;
 
 pub mod observability;
+
+pub mod feedback;

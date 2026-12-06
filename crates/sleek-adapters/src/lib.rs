@@ -414,3 +414,5 @@ pub mod workspace;
 pub use github::GhRepository;
 
 pub mod observability;
+
+pub mod feedback;
