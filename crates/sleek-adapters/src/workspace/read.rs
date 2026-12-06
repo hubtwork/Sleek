@@ -2,7 +2,8 @@
 use super::git::{bare, prepare_repo, refresh, GitWorktrees};
 use super::{dir, existing_dir, full_hash, sandbox, Lock};
 use sleek_core::workspace::{
-    Inspected, Project, ProjectRead, SearchMatch, SearchResults, TaskSnapshotRead,
+    Inspected, Project, ProjectRead, SearchMatch, SearchResults, SnapshotReadError,
+    TaskSnapshotRead,
 };
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -28,7 +29,12 @@ impl ProjectRead for GitWorktrees {
         Ok(Inspected { commit, baseline })
     }
 
-    fn read(&self, project: &Project, commit: &str, path: &str) -> Result<String, String> {
+    fn read(
+        &self,
+        project: &Project,
+        commit: &str,
+        path: &str,
+    ) -> Result<String, SnapshotReadError> {
         let repo = checked_snapshot(&self.home, project, commit)?;
         read_blob(&repo, commit, path)
     }
@@ -96,11 +102,11 @@ impl TaskSnapshotRead for GitWorktrees {
         if !full_hash(commit) || object(&repo, &reference).as_deref() != Ok(commit) {
             return Err("commit is not the exact tip of this managed task branch".into());
         }
-        read_blob(&repo, commit, path)
+        read_blob(&repo, commit, path).map_err(String::from)
     }
 }
 
-fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<String, String> {
+fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<String, SnapshotReadError> {
     let entry = capture(
         local(repo).arg("--literal-pathspecs").args([
             "ls-tree",
@@ -113,7 +119,7 @@ fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<String, String> {
         "find the file in the pinned snapshot",
         MAX_PATH_BYTES + 100,
     )?;
-    let blob = regular_blob(&entry, path)?;
+    let blob = regular_blob(&entry, path).map_err(SnapshotReadError::DocumentUnavailable)?;
     let bytes = capture(
         local(repo).args(["cat-file", "-s", blob]),
         "check Git blob size",
@@ -122,9 +128,11 @@ fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<String, String> {
     let size = std::str::from_utf8(&bytes)
         .ok()
         .and_then(|s| s.trim().parse::<usize>().ok())
-        .ok_or("invalid Git blob size")?;
+        .ok_or_else(|| "invalid Git blob size".to_owned())?;
     if size > MAX_TEXT_BYTES {
-        return Err("file exceeds the 1 MiB read limit".into());
+        return Err(SnapshotReadError::DocumentUnavailable(
+            "file exceeds the 1 MiB read limit".into(),
+        ));
     }
     let body = capture(
         local(repo).args(["cat-file", "blob", blob]),
@@ -132,9 +140,13 @@ fn read_blob(repo: &Path, commit: &str, path: &str) -> Result<String, String> {
         MAX_TEXT_BYTES,
     )?;
     if body.len() != size || body.contains(&0) {
-        return Err("path is not a readable UTF-8 text file".into());
+        return Err(unreadable_text());
     }
-    String::from_utf8(body).map_err(|_| "path is not a readable UTF-8 text file".into())
+    String::from_utf8(body).map_err(|_| unreadable_text())
+}
+
+fn unreadable_text() -> SnapshotReadError {
+    SnapshotReadError::DocumentUnavailable("path is not a readable UTF-8 text file".into())
 }
 
 fn object(repo: &Path, reference: &str) -> Result<String, String> {
@@ -157,9 +169,16 @@ fn object(repo: &Path, reference: &str) -> Result<String, String> {
     Ok(hash.into())
 }
 
-fn checked_snapshot(home: &Path, project: &Project, commit: &str) -> Result<PathBuf, String> {
-    let unavailable =
-        || String::from("commit is not reachable from this project's latest inspected baseline");
+fn checked_snapshot(
+    home: &Path,
+    project: &Project,
+    commit: &str,
+) -> Result<PathBuf, SnapshotReadError> {
+    let unavailable = || {
+        SnapshotReadError::SnapshotUnavailable(
+            "commit is not reachable from this project's latest inspected baseline".into(),
+        )
+    };
     if !full_hash(commit) {
         return Err(unavailable());
     }
@@ -179,7 +198,7 @@ fn checked_snapshot(home: &Path, project: &Project, commit: &str) -> Result<Path
     match status.code() {
         Some(0) => Ok(repo),
         Some(1) => Err(unavailable()),
-        _ => Err(format!("cannot verify inspection ancestry (Git {status})")),
+        _ => Err(format!("cannot verify inspection ancestry (Git {status})").into()),
     }
 }
 

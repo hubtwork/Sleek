@@ -38,7 +38,12 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead + TaskSnapshotRead> Works
         };
         let reference = match self.git.read(&project, reference, path) {
             Ok(text) => text,
-            Err(error) => return Ok(Verification::NotVerified(format!("reference: {error}"))),
+            Err(error) => {
+                return Ok(Verification::NotVerified(format!(
+                    "reference: {}",
+                    String::from(error)
+                )))
+            }
         };
         let resolved = self
             .git
