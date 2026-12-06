@@ -64,6 +64,11 @@ sparse 인덱스, assume-unchanged 경로,
 
 ## 앱의 권한 문제 진단하기
 
+`sleek setup --dry-run --agent codex --workspace PROJECT TASK` (또는
+`--agent claude`)로 선택한 작업의 커밋 대상과 앱의 승인 경로를 미리 볼 수
+있습니다. 프로필을 연결하거나 설정을 변경하지 않습니다. 작업이 지정되지
+않은 설치에서는 Git 권한을 요청하지 않습니다.
+
 `sleek doctor --workspace PROJECT TASK --json`은 관리되는 체크아웃, 작업별
 Git 관리 디렉터리와 인덱스, 공용 Git 저장소, 작업 브랜치 ref를 구분해
 보여줍니다. 읽기 전용 진단이며 경로를 찾았다고 쓰기 권한을 확인하거나
