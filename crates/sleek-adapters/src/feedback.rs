@@ -98,6 +98,17 @@ impl Inbox {
         result.map(|()| id)
     }
 
+    pub fn find(&self, id: Id) -> io::Result<Option<Entry>> {
+        let Some(root) = self.root(false)? else {
+            return Ok(None);
+        };
+        match read_entry(&root, id) {
+            Ok(entry) => Ok(Some(entry)),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
     pub fn snapshot(&self) -> io::Result<Snapshot> {
         let mut result = Snapshot {
             entries: Vec::new(),
