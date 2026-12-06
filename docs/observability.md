@@ -50,8 +50,9 @@ separately and do not indicate commands run, success, or coverage.
 
 This is intentionally lighter than Grafana (no metrics backend) or LangSmith
 (no agent trace collector). It monitors only recorded Sleek CLI work and the
-optional callback counter: no agent-turn timing or end-to-end traces. Policy
-feedback and evaluation are separate work ([#16](https://github.com/hubtwork/Sleek/pull/16)).
+optional callback counter: no agent-turn timing or end-to-end traces. The
+[explicit feedback inbox](feedback.md) is separate and is not shown in the dashboard. Correction replay and evaluation remain separate work
+([#16](https://github.com/hubtwork/Sleek/issues/16)).
 The file contains observation timestamps and aggregates; keep it local rather
 than committing or publishing it.
 
