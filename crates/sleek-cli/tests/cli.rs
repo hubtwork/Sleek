@@ -137,6 +137,50 @@ fn text_at(path: &Path) -> String {
 }
 
 #[test]
+fn native_inventory_does_not_execute_binaries_or_grant_permissions() {
+    let project = Project::new();
+    let bin = project.native("bin");
+    #[cfg(windows)]
+    let cli = bin.join("claude.cmd");
+    #[cfg(not(windows))]
+    let cli = bin.join("claude");
+    fs::write(&cli, "not a binary or a script").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let bundled = project.native("Applications/ChatGPT.app/Contents/Resources/codex-cli/bin");
+        fs::write(bundled.join("codex"), "contents not executed").unwrap();
+    }
+    let run = |args: &[&str]| {
+        expect_success(
+            project
+                .command()
+                .env("PATH", &bin)
+                .args(args)
+                .output()
+                .unwrap(),
+        )
+    };
+    for output in [run(&["setup", "--dry-run"]), run(&["doctor"])] {
+        assert!(output.contains("claude CLI on PATH:"));
+        assert!(output.contains("claude commit permission: not verified"));
+        assert!(output.contains("gemini runtime: not detected in checked locations"));
+        assert!(!output.contains("codex CLI on PATH:"));
+        #[cfg(target_os = "macos")]
+        assert!(output
+            .lines()
+            .any(|line| line.starts_with("codex desktop app: ")
+                && line.ends_with("test-home/Applications/ChatGPT.app")));
+    }
+    assert!(!project.0.join("test-home/.sleek").exists());
+    assert!(!project.0.join("test-home/.claude").exists());
+}
+
+#[test]
 fn dry_run_then_apply_attaches_only_existing_profiles_without_overwriting_text() {
     let project = Project::new();
     let codex = project.native(".codex").join("AGENTS.md");
