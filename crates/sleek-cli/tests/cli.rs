@@ -1861,3 +1861,144 @@ fn finish_plan_previews_one_managed_text_change_without_staging() {
     assert_eq!(fs::read(&index).unwrap(), staged_index);
     assert!(fixture_git(&source, &["status", "--porcelain"]).is_empty());
 }
+
+#[test]
+fn finish_apply_commits_only_the_reviewed_file_in_its_existing_task() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::write(source.join("neighbor.txt"), "original neighbor").unwrap();
+    fixture_git(&source, &["add", "neighbor.txt"]);
+    fixture_git(&source, &["commit", "-m", "Add another tracked file"]);
+    register_fixture(&fixture, &source);
+    let path = workspace_fixture(&fixture, "apply");
+    let peer = workspace_fixture(&fixture, "other");
+    let base = fixture_git(&path, &["rev-parse", "HEAD"]);
+    fixture_git(
+        &path,
+        &["update-index", "--assume-unchanged", "neighbor.txt"],
+    );
+    fs::write(path.join("neighbor.txt"), "hidden neighboring edit").unwrap();
+    let neighbor_flag = fixture_git(&path, &["ls-files", "-v", "--", "neighbor.txt"]);
+    let actual_index = path.join(fixture_git(&path, &["rev-parse", "--git-path", "index"]));
+    let index_contents = fs::read(&actual_index).unwrap();
+    let file = path.join("tracked.txt");
+    let peer_file = peer.join("tracked.txt");
+    let old = text_at(&file);
+    fs::write(&file, "reviewed only\n").unwrap();
+    let plan = json_success(fixture.run(&[
+        "workspace",
+        "finish-plan",
+        "demo",
+        "apply",
+        "tracked.txt",
+        "--json",
+    ]));
+    let id = plan["plan_id"].as_str().unwrap();
+    let apply = |token: &str| {
+        fixture
+            .command()
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
+            .args([
+                "workspace",
+                "finish-apply",
+                "demo",
+                "apply",
+                "tracked.txt",
+                "--expect-plan",
+                token,
+                "--message",
+                "Review one file",
+                "--json",
+            ])
+            .output()
+            .unwrap()
+    };
+    assert!(!apply("not-the-plan").status.success());
+    fs::write(&file, "different write after review").unwrap();
+    assert!(!apply(id).status.success());
+    fs::write(&file, "reviewed only\n").unwrap();
+    let lock = actual_index.with_file_name("index.lock");
+    fs::write(&lock, "other Git process").unwrap();
+    assert!(!apply(id).status.success());
+    assert_eq!(text_at(&lock), "other Git process");
+    fs::remove_file(lock).unwrap();
+    assert_eq!(fs::read(&actual_index).unwrap(), index_contents);
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), base);
+
+    let result = json_success(apply(id));
+    assert_eq!(result["status"], "committed");
+    assert_eq!(result["verification"], "not_verified");
+    assert_eq!(result["commit"], fixture_git(&path, &["rev-parse", "HEAD"]));
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD^"]), base);
+    assert_eq!(
+        fixture_git(&path, &["show", "HEAD:tracked.txt"]),
+        "reviewed only"
+    );
+    assert_eq!(
+        fixture_git(
+            &path,
+            &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
+        ),
+        "tracked.txt"
+    );
+    assert_eq!(
+        text_at(&path.join("neighbor.txt")),
+        "hidden neighboring edit"
+    );
+    assert_eq!(
+        fixture_git(&path, &["ls-files", "-v", "--", "neighbor.txt"]),
+        neighbor_flag
+    );
+    assert!(fixture_git(&path, &["status", "--porcelain"]).is_empty());
+    assert_eq!(text_at(&peer_file), old);
+    assert!(fixture_git(&source, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn finish_apply_refuses_bytes_that_git_would_normalize() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::write(source.join(".gitattributes"), "tracked.txt text eol=crlf\n").unwrap();
+    fixture_git(&source, &["add", ".gitattributes"]);
+    fixture_git(&source, &["commit", "-m", "Normalize line endings"]);
+    register_fixture(&fixture, &source);
+    let path = workspace_fixture(&fixture, "normalized");
+    let base = fixture_git(&path, &["rev-parse", "HEAD"]);
+    let index = path.join(fixture_git(&path, &["rev-parse", "--git-path", "index"]));
+    let saved_index = fs::read(&index).unwrap();
+    let edited = path.join("tracked.txt");
+    fs::write(&edited, "approved content\r\n").unwrap();
+    let plan = json_success(fixture.run(&[
+        "workspace",
+        "finish-plan",
+        "demo",
+        "normalized",
+        "tracked.txt",
+        "--json",
+    ]));
+    let id = plan["plan_id"].as_str().unwrap();
+    let result = fixture.run(&[
+        "workspace",
+        "finish-apply",
+        "demo",
+        "normalized",
+        "tracked.txt",
+        "--expect-plan",
+        id,
+        "--message",
+        "Do not commit normalized bytes",
+        "--json",
+    ]);
+    assert!(!result.status.success());
+    let result: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(result["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("normalize"));
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), base);
+    assert_eq!(fs::read(&index).unwrap(), saved_index);
+    assert_eq!(fs::read(edited).unwrap(), b"approved content\r\n");
+}

@@ -80,3 +80,17 @@ preserve its local changes, and distinguish the task HEAD from the recorded
 decision commit.
 An agent session ID is not needed. A previous check is not evidence about
 uncommitted files in the new session.
+
+To finish a reviewed preview locally, use an already authorized shell with
+normal write access to the task's Git metadata. Explicitly pass the preview's
+`plan_id` to `sleek workspace finish-apply PROJECT TASK FILE --expect-plan ID
+--message "message" --json`. Do not run it automatically on behalf of an agent.
+A plan ID binds the reviewed content; it is not an approval receipt.
+
+Only the selected content is committed to the same task branch. This creates
+an unsigned local commit without running Git hooks or pushing. Use the project's
+normal procedure instead if it requires hooks, signing, or content filters.
+If Git would normalize the reviewed bytes at staging time, apply refuses them.
+`committed_index_pending` means the commit exists but the index update failed:
+inspect the task before continuing, and do not blindly retry. A commit is not a
+verification verdict.

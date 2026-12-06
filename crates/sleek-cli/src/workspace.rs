@@ -70,12 +70,20 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
     };
     match execute(command, args) {
         Ok((value, human)) => {
+            let index_pending = value["status"] == "committed_index_pending";
             if json_output {
                 println!("{value}");
             } else {
                 println!("{human}");
             }
-            Ok(())
+            if index_pending {
+                Err(
+                    "commit exists; verify the Git index before continuing instead of retrying"
+                        .into(),
+                )
+            } else {
+                Ok(())
+            }
         }
         Err(error) if json_output => {
             let mut body = json!({"code": "workspace_request_failed", "message": error.message});
@@ -292,12 +300,40 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                     "commit": plan.snapshot.commit, "tree": plan.snapshot.tree, "path": file,
                     "before": plan.snapshot.before, "after": plan.snapshot.after,
                     "before_sha256": plan.before_sha256, "after_sha256": plan.after_sha256,
+                    "plan_id": plan.id,
                     "status": "preview"
                 }),
                 format!(
                     "Preview only: {project}/{task} {file} at {} (use --json for exact before/after)",
                     plan.snapshot.commit
                 ),
+            ))
+        }
+        ("workspace", [action, project, task, file, expect, plan, flag, message])
+            if action == "finish-apply" && expect == "--expect-plan" && flag == "--message" =>
+        {
+            let result = service.finish_apply(
+                &Id::parse(project)?,
+                &Id::parse(task)?,
+                file,
+                plan,
+                message,
+            )?;
+            let (status, detail) = if result.index_synchronized {
+                (
+                    "committed",
+                    "committed reviewed contents; independent verification not run",
+                )
+            } else {
+                (
+                    "committed_index_pending",
+                    "commit exists but Git index was not synchronized; do not retry",
+                )
+            };
+            Ok((
+                json!({ "project": project, "task": task, "path": file, "plan_id": plan,
+                    "status": status, "commit": result.commit, "verification": "not_verified" }),
+                format!("{}: {detail}", result.commit),
             ))
         }
         ("workspace", [action, projects @ ..]) if action == "list" && projects.len() <= 1 => {

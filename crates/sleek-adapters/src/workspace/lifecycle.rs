@@ -375,7 +375,7 @@ fn records(repo: &Path) -> Result<Vec<GitRecord>, String> {
     Ok(result)
 }
 
-fn gitdir(repo: &Path, path: &Path) -> Result<PathBuf, String> {
+pub(super) fn gitdir(repo: &Path, path: &Path) -> Result<PathBuf, String> {
     let link = path.join(".git");
     if !fs::symlink_metadata(&link)
         .map_err(|err| at(&link, err))?

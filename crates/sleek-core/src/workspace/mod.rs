@@ -6,7 +6,7 @@ mod inspection;
 mod verification;
 
 pub use close_error::{CloseBlocker, CloseError};
-pub use finish::{FinishPlan, FinishRead, FinishSnapshot};
+pub use finish::{AppliedFinish, FinishPlan, FinishRead, FinishSnapshot, FinishWrite};
 pub use github::{GitHubRead, GitHubRepository, GitHubTarget};
 pub use inspection::{
     AcceptedDecision, Inspected, ProjectRead, SearchMatch, SearchResults, SnapshotReadError,
