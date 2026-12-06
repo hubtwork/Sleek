@@ -577,6 +577,52 @@ fn workspace_close_previews_then_removes_git_link_and_checkout() {
 }
 
 #[test]
+fn workspace_doctor_reports_the_named_task_without_granting_or_writing() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let a = workspace_fixture(&fixture, "inspect-a");
+    let b = workspace_fixture(&fixture, "inspect-b");
+    let external_index = fixture.0.join("ambient-index");
+    fs::write(a.join("tracked.txt"), "not staged").unwrap();
+
+    let inspect = |task: &str| {
+        json_success(
+            fixture
+                .command()
+                .env("GIT_INDEX_FILE", &external_index)
+                .args(["doctor", "--workspace", "demo", task, "--json"])
+                .output()
+                .unwrap(),
+        )
+    };
+    let path = |row: &serde_json::Value, field: &str| PathBuf::from(row[field].as_str().unwrap());
+    let expected_index =
+        PathBuf::from(fixture_git(&a, &["rev-parse", "--absolute-git-dir"])).join("index");
+    let before = fs::read(&expected_index).unwrap();
+    let first = inspect("inspect-a");
+    let second = inspect("inspect-b");
+    assert_eq!(first["commit_permission"], "not_verified");
+    assert_eq!(first["task_ref"], "refs/heads/sleek/inspect-a");
+    assert_eq!(path(&first, "checkout"), a.canonicalize().unwrap());
+    assert_eq!(path(&second, "checkout"), b.canonicalize().unwrap());
+    assert_eq!(
+        path(&first, "index"),
+        expected_index.canonicalize().unwrap()
+    );
+    assert_ne!(first["task_git_dir"], second["task_git_dir"]);
+    assert_eq!(first["shared_git_dir"], second["shared_git_dir"]);
+    assert_eq!(fs::read(expected_index).unwrap(), before);
+    assert_eq!(text_at(&a.join("tracked.txt")), "not staged");
+    assert!(!external_index.exists());
+
+    fixture_git(&b, &["checkout", "--detach"]);
+    let refused = fixture.run(&["doctor", "--workspace", "demo", "inspect-b", "--json"]);
+    assert!(!refused.status.success());
+    assert!(!String::from_utf8_lossy(&refused.stdout).contains("shared_git_dir"));
+}
+
+#[test]
 fn workspace_close_accepts_an_exact_squash_snapshot_but_keeps_the_task_history() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
