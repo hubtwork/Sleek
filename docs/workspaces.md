@@ -117,7 +117,8 @@ certifying that anyone reviewed this particular edit.
 The complete reviewed set becomes one commit on the same task branch. This creates
 an unsigned local commit without running Git hooks or pushing. Use the project's
 normal procedure instead if it requires hooks, signing, or content filters.
-If Git would normalize the reviewed bytes at staging time, apply refuses them.
+If Git would normalize the selected bytes at staging time, the preview stops
+before asking for approval. Apply checks this again.
 `committed_index_pending` means the commit exists but the index update failed:
 inspect the task before continuing, and do not blindly retry. A commit is not a
 verification verdict.
