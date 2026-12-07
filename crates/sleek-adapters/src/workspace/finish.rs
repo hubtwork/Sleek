@@ -132,7 +132,7 @@ fn check_change(root: &Path, files: &[&str]) -> Result<(), String> {
             "status",
             "--porcelain=v1",
             "-z",
-            "--untracked-files=all",
+            "--untracked-files=no",
             "--no-renames",
             "--ignore-submodules=none",
         ]),
