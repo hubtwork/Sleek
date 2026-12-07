@@ -38,3 +38,9 @@ Select the template yourself; a `verification_gap` entry does not establish the
 cause of the gap. The exact entry must still exist and have the matching category.
 The preview is read-only, remains unverified and inactive, and neither runs
 checks nor records an approval.
+
+When handing a preview to another session, keep its `review_ref` along with
+the feedback ID. The reference identifies the selected entry, template,
+scope, proposed rule, and ordered replay cases. It changes when those review
+inputs change. It does not prove a replay ran, authorize activation, or
+bind the current effective profile or kit.
