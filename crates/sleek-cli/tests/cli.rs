@@ -1932,7 +1932,14 @@ fn dashboard_is_offline_and_distinguishes_cli_outcomes_from_codex_callbacks() {
         "Codex Bash callback</th><td><span class=\"badge observed\">Received</span></td><td>—</td>"
     ));
     assert!(html.contains("default-src 'none'"));
-    for excluded in ["<script", "http://", "https://", "fixture-secret"] {
+    for excluded in [
+        "<script",
+        "http://",
+        "https://",
+        "fixture-secret",
+        "http-equiv=\"refresh\"",
+        "/paused",
+    ] {
         assert!(!html.contains(excluded), "dashboard included {excluded}");
     }
 }
@@ -1998,12 +2005,14 @@ fn dashboard_live_http_refreshes_and_rejects_non_local_requests() {
         response
     };
     let get = format!("GET / HTTP/1.1\r\nHost: {addr}\r\n\r\n");
+    let paused = format!("GET /paused HTTP/1.1\r\nHost: {addr}\r\n\r\n");
     let first = request(&get);
     assert!(first.starts_with("HTTP/1.1 200 OK"));
     assert!(first.contains("Cache-Control: no-store"));
     assert!(first.contains("X-Frame-Options: DENY"));
     assert!(!first.contains("Access-Control-Allow-Origin"));
     assert!(first.contains("http-equiv=\"refresh\" content=\"5\""));
+    assert!(first.contains(r#"href="/paused">Pause auto-refresh"#));
     assert!(first.contains("id=\"cli-total\">0</strong>"));
     assert!(first.contains("id=\"codex-completions\">0</strong>"));
     assert_eq!(first.matches("data-utc-date=").count(), 7);
@@ -2022,6 +2031,12 @@ fn dashboard_live_http_refreshes_and_rejects_non_local_requests() {
     let second = request(&get);
     assert!(second.contains("id=\"cli-total\">1</strong>"));
     assert!(second.contains("id=\"codex-completions\">1</strong>"));
+    let manual = request(&paused);
+    assert!(manual.starts_with("HTTP/1.1 200 OK"));
+    assert!(!manual.contains(r#"http-equiv="refresh""#));
+    assert!(manual.contains(r#"href="/paused">Refresh now"#));
+    assert!(manual.contains(r#"href="/">Resume auto-refresh"#));
+    assert!(manual.contains(r#"id="cli-total">1</strong>"#));
 
     for (sent, expected) in [
         (
@@ -2074,6 +2089,12 @@ fn dashboard_live_http_refreshes_and_rejects_non_local_requests() {
     assert!(unavailable.contains("http-equiv=\"refresh\" content=\"5\""));
     assert!(unavailable.contains("Local journal unavailable"));
     assert!(!unavailable.contains("cli-total"));
+    assert!(unavailable.contains(r#"href="/paused">Pause auto-refresh"#));
+    let paused_error = request(&paused);
+    assert!(paused_error.starts_with("HTTP/1.1 503 Service Unavailable"));
+    assert!(!paused_error.contains(r#"http-equiv="refresh""#));
+    assert!(paused_error.contains(r#"href="/paused">Refresh now"#));
+    assert!(!paused_error.contains("cli-total"));
 
     fs::remove_file(fixture.0.join("test-home/.sleek/state")).unwrap();
     fs::rename(
@@ -2081,7 +2102,8 @@ fn dashboard_live_http_refreshes_and_rejects_non_local_requests() {
         fixture.0.join("test-home/.sleek/state"),
     )
     .unwrap();
-    let recovered = request(&get);
+    let recovered = request(&paused);
+    assert!(!recovered.contains(r#"http-equiv="refresh""#));
     assert!(recovered.starts_with("HTTP/1.1 200 OK"));
     assert!(recovered.contains("id=\"cli-total\">1</strong>"));
     assert!(recovered.contains("id=\"codex-completions\">1</strong>"));
