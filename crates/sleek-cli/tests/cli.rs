@@ -1025,6 +1025,22 @@ fn verify_unchanged_reports_only_the_queried_managed_commit() {
         })
     );
 
+    let text = fixture.run(&[
+        "verify",
+        "unchanged",
+        "demo",
+        "proof",
+        reference,
+        &candidate,
+        "tracked.txt",
+    ]);
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains(&format!("demo/proof at {candidate}")));
+    assert!(text.contains(&format!(
+        "path \"tracked.txt\", reference {reference} (committed text only)"
+    )));
+
     fixture_git(
         &path,
         &["update-index", "--assume-unchanged", "tracked.txt"],
