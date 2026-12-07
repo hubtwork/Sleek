@@ -15,6 +15,10 @@ For a read-only repository question, use [registered project inspection](project
    Locked and prunable records remain visible; detached records have no branch.
    The JSON `head` is the full commit reported by Git at listing time, not a
    cleanliness check or proof that it still matches the task branch.
+   When resuming a named task, confirm the checkout with
+   `sleek doctor --workspace PROJECT TASK --json` before editing. If it rejects
+   the task, do not use the listed path or switch to another workspace. A
+   successful check does not grant write permission.
 3. Stop editing or running tests in the task. From a different directory, run
    `sleek workspace close PROJECT TASK --dry-run --json`. This uses local data
    only and does not change the worktree or its Git state. If local

@@ -41,8 +41,12 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   Do not modify the original checkout.
 - **Continue a named task:** From the explicitly selected project and task,
   use `sleek workspace list <project-id> --json` to find exactly that existing
-  worktree. Do not open a new one or accept the current directory as a substitute.
-  Read its repository instructions and inspect local changes before editing;
+  registration. A listed path may no longer be a usable checkout. Before
+  editing, run `sleek doctor --workspace <project-id> <task-id> --json` and use
+  its `checkout` only if it succeeds. On failure, report the diagnostic and
+  stop; do not open a replacement, switch to a sibling, or repair Git state.
+  Success checks the managed checkout, not write permission. Do not accept the
+  current directory as a substitute. Read its instructions and inspect local changes;
   preserve work already there. A new agent or lost session does not change the
   task. If the handoff specifies an exact decision commit, read that decision at
   that commit. The worktree's `head` can advance and is not the decision commit.
