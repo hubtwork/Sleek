@@ -242,23 +242,32 @@ impl LocalJournal {
         let Some(root) = self.root(false)? else {
             return Ok(result);
         };
-        let _guard = lock(&root)?;
-        let day = now_unix_ms / DAY_MS;
-        let cutoff = iso_date(day.saturating_sub(self.retention_days - 1));
-        let mut bytes_available = JOURNAL_BYTES;
-        for segment in segments(&root)?.into_iter().rev().take(MAX_SEGMENTS) {
-            if segment.name[..10] < cutoff[..] {
-                break;
+        let captured = {
+            let _guard = lock(&root)?;
+            let mut captured = Vec::new();
+            let day = now_unix_ms / DAY_MS;
+            let cutoff = iso_date(day.saturating_sub(self.retention_days - 1));
+            let mut bytes_available = JOURNAL_BYTES;
+            for segment in segments(&root)?.into_iter().rev().take(MAX_SEGMENTS) {
+                if segment.name[..10] < cutoff[..] {
+                    break;
+                }
+                if segment.bytes > SEGMENT_BYTES || segment.bytes > bytes_available {
+                    result.malformed_rows += 1;
+                    continue;
+                }
+                bytes_available -= segment.bytes;
+                let mut bytes = Vec::new();
+                open_regular(&root.join(&segment.name), false, false)?
+                    .take(segment.bytes + 1)
+                    .read_to_end(&mut bytes)?;
+                captured.push((segment, bytes));
             }
-            if segment.bytes > SEGMENT_BYTES || segment.bytes > bytes_available {
-                result.malformed_rows += 1;
-                continue;
-            }
-            bytes_available -= segment.bytes;
-            let mut bytes = Vec::new();
-            open_regular(&root.join(&segment.name), false, false)?
-                .take(segment.bytes + 1)
-                .read_to_end(&mut bytes)?;
+            captured
+        };
+        // Decode fixed-schema records from an immutable bounded copy so writers
+        // need not wait on JSON parsing and timestamp sorting.
+        for (segment, bytes) in captured {
             // Reverse lines so identical-time records preserve append order (newest first).
             let (body, tail) = match bytes.iter().rposition(|byte| *byte == b'\n') {
                 Some(last) => (&bytes[..last], &bytes[last + 1..]),
