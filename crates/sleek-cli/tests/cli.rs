@@ -843,6 +843,39 @@ fn workspace_preserves_untracked_files_under_project_defined_paths() {
 }
 
 #[test]
+fn workspace_close_reports_missing_project_worktree_root_without_pruning() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let path = workspace_fixture(&fixture, "unavailable");
+    let tip = fixture_git(&path, &["rev-parse", "HEAD"]);
+    let control = PathBuf::from(fixture_git(&path, &["rev-parse", "--absolute-git-dir"]));
+    let saved = fixture.0.join("unavailable-worktrees");
+    fs::rename(path.parent().unwrap(), &saved).unwrap();
+
+    let output = fixture.run(&[
+        "workspace",
+        "close",
+        "demo",
+        "unavailable",
+        "--keep-unshared",
+        "--json",
+    ]);
+    assert!(!output.status.success());
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["error"]["decision"], "blocked");
+    assert_eq!(result["error"]["reason"], "missing_worktree");
+    assert!(control.is_dir());
+    assert!(saved.join("unavailable/.git").is_file());
+    assert!(!path.parent().unwrap().exists());
+    let repo = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    assert_eq!(
+        fixture_git(&repo, &["rev-parse", "refs/heads/sleek/unavailable"]),
+        tip
+    );
+}
+
+#[test]
 fn workspace_close_refuses_a_task_path_linked_to_another_repository() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);

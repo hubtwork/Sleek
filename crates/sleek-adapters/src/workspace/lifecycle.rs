@@ -33,7 +33,7 @@ pub(super) fn list(
     project: &Project,
     workspace_dir: &Path,
 ) -> Result<Vec<Listed>, String> {
-    let Some((repo, directory)) = layout(home, project)? else {
+    let Some((repo, directory)) = layout(home, project).map_err(CloseError::into_message)? else {
         return Ok(Vec::new());
     };
     if workspace_dir != directory {
@@ -71,7 +71,9 @@ pub(super) fn finish_target(
     path: &Path,
     branch: &str,
 ) -> Result<PathBuf, String> {
-    let (repo, directory) = layout(home, project)?.ok_or("managed worktree is unavailable")?;
+    let (repo, directory) = layout(home, project)
+        .map_err(CloseError::into_message)?
+        .ok_or("managed worktree is unavailable")?;
     if path.parent() != Some(directory.as_path()) || !existing_dir(path)? {
         return Err("managed worktree is unavailable".into());
     }
@@ -310,7 +312,7 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, C
     })
 }
 
-fn layout(home: &Path, project: &Project) -> Result<Option<(PathBuf, PathBuf)>, String> {
+fn layout(home: &Path, project: &Project) -> Result<Option<(PathBuf, PathBuf)>, CloseError> {
     let Some(root) = sandbox(home, false)? else {
         return Ok(None);
     };
@@ -339,7 +341,10 @@ fn layout(home: &Path, project: &Project) -> Result<Option<(PathBuf, PathBuf)>, 
         if records(&repo)?.iter().all(|record| record.bare) {
             return Ok(None);
         }
-        return Err("managed Git repository exists but its worktree root is missing".into());
+        return Err(CloseError::blocked(
+            CloseBlocker::MissingWorktree,
+            "managed Git repository exists but its worktree root is missing",
+        ));
     }
     Ok(Some((repo, directory)))
 }
