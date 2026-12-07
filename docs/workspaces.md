@@ -84,9 +84,11 @@ current task commit and tree, exact before/after text, and content digests for
 up to 16 unstaged, tracked text changes. Pass each repository-relative path.
 One file retains the original JSON shape; multiple files appear in `changes`.
 A file list is a set, so its argument order does not change the plan. The command
-refuses staged changes, other visible changes, unavailable tasks, and unsupported
-file types. It does not stage, commit, approve, or verify the change. If the file
-changes after preview, review a fresh preview.
+refuses staged changes, unselected visible tracked changes, unavailable tasks,
+and unsupported file types. Untracked drafts and ignored files stay in the
+worktree and cannot be selected for finish; either still blocks workspace close.
+The preview does not stage, commit, approve, or verify the change. If a selected
+file changes after preview, review a fresh preview.
 
 ## Continue work in a new agent session
 

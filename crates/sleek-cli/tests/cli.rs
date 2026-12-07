@@ -2125,13 +2125,8 @@ fn finish_plan_previews_one_managed_text_change_without_staging() {
     assert_eq!(plan["commit"], changed["commit"]);
     assert_ne!(plan["after_sha256"], changed["after_sha256"]);
 
-    let extra = path.join("user-notes.txt");
-    fs::write(&extra, "do not include").unwrap();
-    assert!(!preview().status.success());
-    assert_eq!(text_at(&extra), "do not include");
     assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), head);
     assert_eq!(fs::read(&index).unwrap(), original_index);
-    fs::remove_file(&extra).unwrap();
     fixture_git(&path, &["add", "tracked.txt"]);
     let staged_index = fs::read(&index).unwrap();
     assert!(!preview().status.success());
@@ -2239,7 +2234,12 @@ fn finish_applies_one_exact_reviewed_set_or_keeps_it_uncommitted() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
     fs::write(source.join("second file.txt"), "second baseline\n").unwrap();
-    fixture_git(&source, &["add", "second file.txt"]);
+    fs::write(source.join("neighbor.txt"), "neighbor baseline\n").unwrap();
+    fs::write(source.join(".gitignore"), "scratch/\n").unwrap();
+    fixture_git(
+        &source,
+        &["add", "second file.txt", "neighbor.txt", ".gitignore"],
+    );
     fixture_git(&source, &["commit", "-m", "Track another file"]);
     register_fixture(&fixture, &source);
     let path = workspace_fixture(&fixture, "review-set");
@@ -2294,11 +2294,27 @@ fn finish_applies_one_exact_reviewed_set_or_keeps_it_uncommitted() {
     fs::write(&second, "reviewed second\n").unwrap();
     let extra = path.join("unrelated.txt");
     fs::write(&extra, "leave this alone").unwrap();
+    let ignored = path.join("scratch/note.md");
+    fs::create_dir_all(ignored.parent().unwrap()).unwrap();
+    fs::write(&ignored, "ignored design note").unwrap();
+    assert_eq!(plan, json_success(preview(&files)));
+    assert!(!preview(&[files[0], files[1], "unrelated.txt"])
+        .status
+        .success());
+    let neighbor = path.join("neighbor.txt");
+    fs::write(&neighbor, "unexpected tracked edit").unwrap();
     assert!(!apply(&files, id).status.success());
-    assert_eq!(text_at(&extra), "leave this alone");
+    fs::write(&neighbor, "neighbor baseline\n").unwrap();
     assert_eq!(fs::read(&index).unwrap(), baseline_index);
     assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), base);
-    fs::remove_file(extra).unwrap();
+
+    fixture_git(&path, &["add", "unrelated.txt"]);
+    let staged_index = fs::read(&index).unwrap();
+    assert!(!apply(&files, id).status.success());
+    assert_eq!(fs::read(&index).unwrap(), staged_index);
+    assert_eq!(fixture_git(&path, &["rev-parse", "HEAD"]), base);
+    fixture_git(&path, &["reset", "HEAD", "--", "unrelated.txt"]);
+    fs::write(&extra, "draft edited after review").unwrap();
 
     let result = json_success(apply(&reversed, id));
     assert_eq!(result["status"], "committed");
@@ -2322,7 +2338,18 @@ fn finish_applies_one_exact_reviewed_set_or_keeps_it_uncommitted() {
         ),
         "second file.txt\ntracked.txt"
     );
-    assert!(fixture_git(&path, &["status", "--porcelain"]).is_empty());
+    assert_eq!(
+        fixture_git(&path, &["status", "--porcelain"]),
+        "?? unrelated.txt"
+    );
+    assert_eq!(text_at(&extra), "draft edited after review");
+    assert_eq!(text_at(&ignored), "ignored design note");
+    let close = fixture.run(&["workspace", "close", "demo", "review-set", "--json"]);
+    assert!(!close.status.success());
+    let close: serde_json::Value = serde_json::from_slice(&close.stdout).unwrap();
+    assert_eq!(close["error"]["reason"], "local_files");
+    assert_eq!(text_at(&extra), "draft edited after review");
+    assert_eq!(text_at(&ignored), "ignored design note");
     assert_eq!(fixture_git(&peer, &["rev-parse", "HEAD"]), base);
     assert_eq!(fixture_git(&source, &["rev-parse", "HEAD"]), base);
 }
