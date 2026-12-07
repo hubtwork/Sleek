@@ -121,7 +121,6 @@ fn stage_reviewed(
         _ => return Err("unsupported reviewed Git file mode".into()),
     };
     let contents = change.after.as_bytes();
-    reject_filtered_contents(path, file, contents)?;
     let blob = hash_blob(
         configure(git(path)),
         &["-w", "--no-filters", "--stdin"],
@@ -148,7 +147,11 @@ fn object(bytes: Vec<u8>) -> Result<String, String> {
     Ok(id.into())
 }
 
-fn reject_filtered_contents(path: &Path, file: &str, contents: &[u8]) -> Result<(), String> {
+pub(super) fn ensure_exact_git_bytes(
+    path: &Path,
+    file: &str,
+    contents: &[u8],
+) -> Result<(), String> {
     let native_config = || {
         let mut command = configure(git(path));
         command
@@ -165,7 +168,7 @@ fn reject_filtered_contents(path: &Path, file: &str, contents: &[u8]) -> Result<
         fields.as_slice(),
         [_, b"filter", b"unspecified" | b"unset", b""]
     ) {
-        return Err("finish apply does not execute Git content filters; use the project's normal commit procedure".into());
+        return Err("reviewed finish does not execute Git content filters; use the project's normal commit procedure".into());
     }
     let git_path = format!("--path={file}");
     let normalized = hash_blob(native_config(), &[&git_path, "--stdin"], contents)?;

@@ -2377,7 +2377,7 @@ fn finish_applies_one_exact_reviewed_set_or_keeps_it_uncommitted() {
 }
 
 #[test]
-fn finish_apply_refuses_bytes_that_git_would_normalize() {
+fn finish_refuses_bytes_that_git_would_normalize_before_approval() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);
     fs::write(source.join(".gitattributes"), "tracked.txt text eol=crlf\n").unwrap();
@@ -2390,6 +2390,27 @@ fn finish_apply_refuses_bytes_that_git_would_normalize() {
     let saved_index = fs::read(&index).unwrap();
     let edited = path.join("tracked.txt");
     fs::write(&edited, "approved content\r\n").unwrap();
+    let result = fixture.run(&[
+        "workspace",
+        "finish-plan",
+        "demo",
+        "normalized",
+        "tracked.txt",
+        "--json",
+    ]);
+    assert!(!result.status.success());
+    let result: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(result.get("plan_id").is_none());
+    assert!(result["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("normalize"));
+    let attributes = path.join(fixture_git(
+        &path,
+        &["rev-parse", "--git-path", "info/attributes"],
+    ));
+    fs::create_dir_all(attributes.parent().unwrap()).unwrap();
+    fs::write(&attributes, "tracked.txt -text\n").unwrap();
     let plan = json_success(fixture.run(&[
         "workspace",
         "finish-plan",
@@ -2398,7 +2419,7 @@ fn finish_apply_refuses_bytes_that_git_would_normalize() {
         "tracked.txt",
         "--json",
     ]));
-    let id = plan["plan_id"].as_str().unwrap();
+    fs::remove_file(attributes).unwrap();
     let result = fixture.run(&[
         "workspace",
         "finish-apply",
@@ -2406,7 +2427,7 @@ fn finish_apply_refuses_bytes_that_git_would_normalize() {
         "normalized",
         "tracked.txt",
         "--expect-plan",
-        id,
+        plan["plan_id"].as_str().unwrap(),
         "--message",
         "Do not commit normalized bytes",
         "--json",

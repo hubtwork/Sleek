@@ -1,3 +1,4 @@
+use super::finish_write::ensure_exact_git_bytes;
 use super::git::{git, run, GitWorktrees};
 use super::lifecycle::{configure, finish_target, gitdir};
 use super::read::read_blob;
@@ -77,10 +78,12 @@ impl FinishRead for GitWorktrees {
         let changes = files
             .iter()
             .map(|file| {
+                let after = working_text(&root, file)?;
+                ensure_exact_git_bytes(workspace, file, after.as_bytes())?;
                 Ok(FinishChange {
                     path: (*file).into(),
                     before: read_blob(&repo, &commit, file).map_err(String::from)?,
-                    after: working_text(&root, file)?,
+                    after,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
