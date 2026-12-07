@@ -99,20 +99,22 @@ fn respond(mut stream: TcpStream, host: &str, origin: &str) -> io::Result<()> {
                 if req.method != Some("GET") {
                     break ("405 Method Not Allowed", "Only GET is supported.".into());
                 }
-                if req.path != Some("/") {
-                    break ("404 Not Found", "Not found.".into());
-                }
+                let view = match req.path {
+                    Some("/") => super::View::Auto,
+                    Some("/paused") => super::View::Paused,
+                    _ => break ("404 Not Found", "Not found.".into()),
+                };
                 break match super::observability::read_snapshot() {
                     Ok(snapshot) => (
                         "200 OK",
                         super::render(
                             &snapshot,
                             super::observability::enabled(),
-                            true,
+                            view,
                             super::now_unix_ms(),
                         ),
                     ),
-                    Err(_) => ("503 Service Unavailable", super::unavailable()),
+                    Err(_) => ("503 Service Unavailable", super::unavailable(view)),
                 };
             }
         }

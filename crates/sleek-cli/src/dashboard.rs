@@ -11,15 +11,44 @@ use std::io::Write as _;
 const RECENT_LIMIT: usize = 50;
 const LIVE_REFRESH: &str = r#"<meta http-equiv="refresh" content="5">"#;
 
-fn unavailable() -> String {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Offline,
+    Auto,
+    Paused,
+}
+
+impl View {
+    fn links(self) -> &'static str {
+        match self {
+            Self::Offline => "",
+            Self::Auto => r#"<p><a href="/paused">Pause auto-refresh</a></p>"#,
+            Self::Paused => {
+                r#"<p><a href="/paused">Refresh now</a> · <a href="/">Resume auto-refresh</a></p>"#
+            }
+        }
+    }
+}
+
+fn unavailable(view: View) -> String {
+    let (refresh, status, retry) = if view == View::Auto {
+        (
+            LIVE_REFRESH,
+            "The live dashboard will retry every 5 seconds.",
+            r#"<p><a href="/">Retry now</a></p>"#,
+        )
+    } else {
+        ("", "Auto-refresh is paused.", "")
+    };
     format!(
         r#"<!doctype html>
-<html lang="en"><head><meta charset="utf-8">{LIVE_REFRESH}
+<html lang="en"><head><meta charset="utf-8">{refresh}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sleek dashboard temporarily unavailable</title></head>
 <body><main><h1>Local journal unavailable</h1>
-<p role="status">The live dashboard will retry every 5 seconds.</p>
-<p><a href="/">Retry now</a></p></main></body></html>"#
+<p role="status">{status}</p>
+{retry}{}</main></body></html>"#,
+        view.links()
     )
 }
 
@@ -42,27 +71,34 @@ fn now_unix_ms() -> u64 {
 
 fn write_html() -> Result<(), String> {
     let snapshot = observability::read_snapshot()?;
-    let html = render(&snapshot, observability::enabled(), false, now_unix_ms());
+    let html = render(
+        &snapshot,
+        observability::enabled(),
+        View::Offline,
+        now_unix_ms(),
+    );
     std::io::stdout()
         .lock()
         .write_all(html.as_bytes())
         .map_err(|_| "could not write dashboard HTML".into())
 }
 
-fn render(snapshot: &Snapshot, recording: bool, live: bool, time: u64) -> String {
+fn render(snapshot: &Snapshot, recording: bool, view: View, time: u64) -> String {
     let Summary {
         operations,
         cli_total,
         codex_completions,
     } = observability::summary(&snapshot.events);
     let mut page = String::from(include_str!("dashboard/head.html"));
-    if live {
+    if view == View::Auto {
         page = page.replace("</head>", &format!("{LIVE_REFRESH}\n</head>"));
-        page.push_str("<p role=\"status\">Live local view · Refreshes every 5 seconds. Generated ");
-    } else {
-        page.push_str("<p>Offline, read-only snapshot. Generated ");
     }
-    write!(page, "{} UTC.</p></header>", utc(time)).unwrap();
+    page.push_str(match view {
+        View::Auto => "<p>Live local view · Refreshes every 5 seconds. Generated ",
+        View::Paused => "<p>Live local view · Auto-refresh is paused. Generated ",
+        View::Offline => "<p>Offline, read-only snapshot. Generated ",
+    });
+    write!(page, "{} UTC.</p>{}</header>", utc(time), view.links()).unwrap();
     write!(page, r#"<section class="cards" aria-label="Overview">
         <article><span>Sleek operations</span><strong id="cli-total">{cli_total}</strong><small>Recorded CLI outcomes</small></article>
         <article><span>Codex Bash callbacks</span><strong id="codex-completions">{codex_completions}</strong><small>Received callbacks, not command success or coverage</small></article>
@@ -115,7 +151,7 @@ fn render(snapshot: &Snapshot, recording: bool, live: bool, time: u64) -> String
         }
         page.push_str("</tbody></table></div>");
     }
-    page.push_str(if live {
+    page.push_str(if view != View::Offline {
         "</section><footer>Read-only. Stop Sleek in the terminal to close the viewer.</footer></main></body></html>\n"
     } else {
         "</section><footer>Generated from one local snapshot. Regenerate the file to include new records.</footer></main></body></html>\n"
