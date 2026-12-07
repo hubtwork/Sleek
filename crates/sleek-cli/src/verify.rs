@@ -43,7 +43,9 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             })
         );
     } else {
-        println!("{UNCHANGED_TEXT_CHECK}: {outcome} for {project}/{task} at {target}");
+        println!(
+            "{UNCHANGED_TEXT_CHECK}: {outcome} for {project}/{task} at {target}; path {path:?}, reference {reference} (committed text only)"
+        );
     }
     if matches!(result, Verification::Passed) {
         Ok(())
