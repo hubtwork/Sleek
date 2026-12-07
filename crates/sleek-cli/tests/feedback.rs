@@ -185,7 +185,7 @@ fn correction_preview_uses_only_the_selected_entry_and_never_applies_a_rule() {
             .to_owned()
     };
     let selected = add("verification_gap");
-    let _also_matches = add("verification_gap");
+    let also_matches = add("verification_gap");
     let wrong_kind = add("tool_friction");
     let root = fixture.home().join("state/feedback");
     let selected_file = root.join(format!("{selected}.json"));
@@ -197,6 +197,27 @@ fn correction_preview_uses_only_the_selected_entry_and_never_applies_a_rule() {
     assert!(!preview(&wrong_kind, "stale-e2e-v1").status.success());
     let candidate = json(preview(&selected, "stale-e2e-v1"));
     assert_eq!(candidate["feedback_id"], selected);
+    let reference = candidate["review_ref"].as_str().unwrap();
+    assert!(reference.starts_with("review-v1:"));
+    assert_eq!(
+        json(preview(&selected, "stale-e2e-v1"))["review_ref"],
+        reference
+    );
+    assert_ne!(
+        json(preview(&also_matches, "stale-e2e-v1"))["review_ref"],
+        reference
+    );
+    let human = fixture.run(&[
+        "feedback",
+        "preview",
+        &selected,
+        "--template",
+        "stale-e2e-v1",
+    ]);
+    assert!(human.status.success());
+    let human = String::from_utf8(human.stdout).unwrap();
+    assert!(human.contains(&selected));
+    assert!(human.contains(&format!("Review reference (not approval): {reference}")));
     assert_eq!(candidate["scope"], "personal");
     assert_eq!(candidate["verification"], "not_verified");
     assert_eq!(candidate["active"], false);

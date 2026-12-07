@@ -2,7 +2,7 @@
 
 use serde_json::json;
 use sleek_adapters::feedback::{Inbox, SCHEMA_VERSION};
-use sleek_core::feedback::{Category, CorrectionTemplate, Id};
+use sleek_core::feedback::{Category, CorrectionPreview, CorrectionTemplate, Id};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "use sleek feedback add --kind <category>, list [--kind <category>] [--json], remove <id>, or preview <id> --template stale-e2e-v1 [--json]";
@@ -108,12 +108,14 @@ fn preview(id: &str, template: &str, json_output: bool) -> Result<(), String> {
         .map_err(|err| format!("could not read selected feedback: {err}"))?
         .ok_or("feedback entry not found")?;
     let candidate = template.preview(&entry)?;
+    let review_ref = candidate.review_ref();
     if json_output {
         println!(
             "{}",
             json!({
-                "feedback_id": entry.id.as_str(), "kind": entry.category.as_str(),
-                "template": candidate.template, "scope": "personal",
+                "feedback_id": candidate.feedback_id(), "kind": candidate.category(),
+                "template": candidate.template, "scope": CorrectionPreview::SCOPE,
+                "review_ref": review_ref,
                 "verification": "not_verified", "active": false,
                 "rule": candidate.rule, "replay_cases": candidate.replay_cases
             })
@@ -123,6 +125,12 @@ fn preview(id: &str, template: &str, json_output: bool) -> Result<(), String> {
             "Personal candidate: {} (not verified, inactive)",
             candidate.template
         );
+        println!(
+            "Feedback: {} ({})",
+            candidate.feedback_id(),
+            candidate.category()
+        );
+        println!("Review reference (not approval): {review_ref}");
         println!("Proposed rule: {}", candidate.rule);
         println!("Before activation, check:");
         for case in candidate.replay_cases {
