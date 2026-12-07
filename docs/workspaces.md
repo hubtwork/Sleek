@@ -104,8 +104,11 @@ host's one-time approval for the exact invocation below. Pass the preview's
 approval receipt.
 
 In the Codex CLI confirmation, choose **Yes, proceed** for the reviewed command
-rather than saving a rule for future commands. If the host does not offer
-one-time approval, or approval is denied, keep the edits in place. Sleek does not
+rather than saving a rule for future commands. In Claude Code, do not choose
+**Yes, and don’t ask again** for a single reviewed action: the saved Bash rule can
+match other commands in other worktrees of the same repository. Command approval
+does not grant filesystem access. If the host does not offer one-time approval,
+or approval is denied, keep the edits in place. Sleek does not
 change host settings. A saved permission profile can grant Git access without
 certifying that anyone reviewed this particular edit.
 

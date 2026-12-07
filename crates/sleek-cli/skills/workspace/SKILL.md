@@ -59,6 +59,8 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   invocation. If the host offers one-time approval, show the exact invocation,
   ask only for that action, and wait for the answer. Do not ask to save a broad
   command rule, widen filesystem access, or substitute a different task or file.
+  In Claude Code, do not choose “Yes, and don’t ask again” for this action:
+  the saved Bash rule may be shared with other worktrees of the repository.
   If approval is denied or unavailable, leave the edit in place. If apply rejects
   the preview as stale, obtain a fresh preview and review.
   `committed` is not verification: independently check the returned commit.

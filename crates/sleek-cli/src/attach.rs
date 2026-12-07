@@ -275,7 +275,7 @@ fn preview_task_consent(agent: Agent, project: &Id, task: &Id) -> Result<(), Str
     let guidance = match (detected, agent) {
         (false, _) => "No runtime detected in checked locations. No approval route selected.",
         (true, Agent::Codex) => "After reviewing the exact finish plan, use the host's one-time approval for the matching finish-apply command if offered. A saved profile only applies when the host actually selects it.",
-        (true, Agent::Claude) => "Use the host's own approval for the reviewed finish action if offered. An allowed command is separate from the filesystem permission needed for the task index.",
+        (true, Agent::Claude) => "Use the host's one-time approval for the exact reviewed finish-apply command if offered. Do not save a standing Bash approval: Claude can share it across worktrees of this repository. Command approval does not grant Git filesystem access.",
         (true, Agent::Gemini) => "No native finish approval route has been verified by Sleek for this host.",
     };
     println!("{guidance}");
