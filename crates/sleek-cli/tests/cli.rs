@@ -587,11 +587,17 @@ fn setup_previews_consent_only_for_a_named_workspace_without_applying_it() {
     let codex = bin.join("codex.cmd");
     #[cfg(not(windows))]
     let codex = bin.join("codex");
-    fs::write(&codex, "this executable must not be run").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&codex, fs::Permissions::from_mode(0o700)).unwrap();
+    #[cfg(windows)]
+    let claude = bin.join("claude.cmd");
+    #[cfg(not(windows))]
+    let claude = bin.join("claude");
+    for executable in [codex, claude] {
+        fs::write(&executable, "this executable must not be run").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        }
     }
     let mut paths = vec![bin];
     paths.extend(
@@ -626,8 +632,23 @@ fn setup_previews_consent_only_for_a_named_workspace_without_applying_it() {
     assert!(preview.contains("Host consent: not checked; commit permission: not verified"));
     assert!(preview.contains("one-time approval"));
     assert!(!preview.contains("Shared Git storage"));
+
+    let claude_preview = expect_success(command(&[
+        "setup",
+        "--dry-run",
+        "--agent",
+        "claude",
+        "--workspace",
+        "demo",
+        "selected",
+    ]));
+    assert!(claude_preview.contains("claude CLI on PATH:"));
+    assert!(claude_preview.contains("one-time approval"));
+    assert!(claude_preview.contains("share it across worktrees of this repository"));
+    assert!(claude_preview.contains("does not grant Git filesystem access"));
     assert_eq!(text_at(&path.join("tracked.txt")), "first");
     assert!(!home.join(".codex").exists());
+    assert!(!home.join(".claude").exists());
     assert!(!home.join(".sleek/attachments.v1").exists());
 
     let apply = command(&[
