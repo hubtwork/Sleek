@@ -2,12 +2,15 @@
 use super::git::{bare, git, run};
 use super::{at, existing_dir, full_hash, sandbox, Lock};
 use sleek_core::workspace::{
-    CloseBlocker, CloseError, CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project,
+    CloseBlocker, CloseError, CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project, Title,
 };
 use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::{fs, io};
+
+const TITLE_FILE: &str = "sleek-title";
 
 const ACTIVE_GIT_MARKERS: &[&str] = &[
     "MERGE_HEAD",
@@ -52,17 +55,95 @@ pub(super) fn list(
         else {
             continue;
         };
+        let path = directory.join(task.as_str());
+        let title = if record.prunable {
+            None
+        } else {
+            listed_title(&repo, &path)
+        };
         list.push(Listed {
             project: project.id().clone(),
-            path: directory.join(task.as_str()),
+            path,
             task,
             branch: record.branch,
             head: record.head,
             locked: record.locked,
             prunable: record.prunable,
+            title,
         });
     }
     Ok(list)
+}
+
+fn listed_title(repo: &Path, path: &Path) -> Option<Title> {
+    if !existing_dir(path).ok()? {
+        return None;
+    }
+    let link = path.join(".git");
+    let pointer = read_small_file(&link, 64 * 1024)?;
+    let target = git_line(pointer.as_bytes())
+        .ok()?
+        .strip_prefix("gitdir: ")?;
+    let control = path.join(target);
+    let prefix = repo.join("worktrees");
+    if !existing_dir(&prefix).ok()? || check_control(&prefix, &control, &link).is_err() {
+        return None;
+    }
+    Title::parse(&read_small_file(
+        &control.join(TITLE_FILE),
+        Title::MAX_BYTES,
+    )?)
+    .ok()
+}
+
+fn read_small_file(path: &Path, limit: usize) -> Option<String> {
+    if !fs::symlink_metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    File::open(path)
+        .ok()?
+        .take((limit + 1) as u64)
+        .read_to_string(&mut text)
+        .ok()?;
+    (text.len() <= limit).then_some(text)
+}
+
+pub(super) fn set_title(
+    home: &Path,
+    project: &Project,
+    path: &Path,
+    branch: &str,
+    title: &Title,
+) -> Result<(), String> {
+    let (repo, _) = layout(home, project)
+        .map_err(CloseError::into_message)?
+        .ok_or("managed worktree is unavailable")?;
+    let projects = repo
+        .parent()
+        .ok_or("managed Git repository has no parent")?;
+    let (_guard, lock) = Lock::acquire(projects.join(format!("{}.lock", project.id().as_str())))?;
+    drop(lock);
+    let repo = finish_target(home, project, path, branch)?;
+    let control = gitdir(&repo, path)?;
+    let destination = control.join(TITLE_FILE);
+    match fs::symlink_metadata(&destination) {
+        Ok(meta) if !meta.is_file() => return Err("workspace title is not a regular file".into()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(at(&destination, error)),
+    }
+    let mut random = [0; 8];
+    getrandom::getrandom(&mut random).map_err(|error| error.to_string())?;
+    let pending = control.join(format!(
+        "sleek-title-{:016x}.tmp",
+        u64::from_ne_bytes(random)
+    ));
+    let (_pending_cleanup, mut file) = Lock::acquire(pending.clone())?;
+    file.write_all(title.as_str().as_bytes())
+        .map_err(|error| at(&pending, error))?;
+    drop(file);
+    fs::rename(&pending, &destination).map_err(|error| at(&destination, error))
 }
 
 pub(super) fn finish_target(
@@ -422,7 +503,12 @@ pub(super) fn gitdir(repo: &Path, path: &Path) -> Result<PathBuf, String> {
         "locate Git worktree metadata",
     )?;
     let control = PathBuf::from(git_line(&output)?);
-    if !is_child(&control, &prefix) || !existing_dir(&control)? {
+    check_control(&prefix, &control, &link)?;
+    Ok(control)
+}
+
+fn check_control(prefix: &Path, control: &Path, link: &Path) -> Result<(), String> {
+    if !is_child(control, prefix) || !existing_dir(control)? {
         return Err("workspace Git link points outside its managed repository".into());
     }
     let reverse = control.join("gitdir");
@@ -433,12 +519,12 @@ pub(super) fn gitdir(repo: &Path, path: &Path) -> Result<PathBuf, String> {
             &PathBuf::from(git_line(
                 &fs::read(&reverse).map_err(|err| at(&reverse, err))?,
             )?),
-            &link,
+            link,
         )
     {
         return Err("Git worktree reverse link does not match this workspace".into());
     }
-    Ok(control)
+    Ok(())
 }
 
 fn git_line(bytes: &[u8]) -> Result<&str, String> {

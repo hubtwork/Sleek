@@ -4,7 +4,7 @@ use sleek_adapters::GhRepository;
 use sleek_core::observability::{Operation, Outcome};
 use sleek_core::workspace::{
     CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, Project,
-    SnapshotReadError, Source, Workspace,
+    SnapshotReadError, Source, Title, Workspace,
 };
 use std::path::Path;
 
@@ -373,16 +373,28 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             }
             Ok((value, format!("{}: {detail}", result.commit)))
         }
+        ("workspace", [action, project, task, text]) if action == "title" => {
+            let title = Title::parse(text)?;
+            service.set_title(&Id::parse(project)?, &Id::parse(task)?, &title)?;
+            Ok((
+                json!({"project": project, "task": task, "title": title.as_str()}),
+                format!("{project}/{task}\t{}", title.as_str()),
+            ))
+        }
         ("workspace", [action, projects @ ..]) if action == "list" && projects.len() <= 1 => {
             let project = projects.first().map(|id| Id::parse(id)).transpose()?;
             let rows = service.list(project.as_ref())?;
             let value = rows
                 .iter()
                 .map(|row| {
-                    json!({
+                    let mut value = json!({
                         "project": row.project.as_str(), "task": row.task.as_str(), "path": row.path,
                         "branch": row.branch, "head": row.head, "locked": row.locked, "prunable": row.prunable
-                    })
+                    });
+                    if let Some(title) = &row.title {
+                        value["title"] = json!(title.as_str());
+                    }
+                    value
                 })
                 .collect::<Vec<_>>();
             let human = if rows.is_empty() {
@@ -393,8 +405,13 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                         let branch = row.branch.as_deref().unwrap_or("(detached)");
                         let lock = if row.locked { " [locked]" } else { "" };
                         let prunable = if row.prunable { " [prunable]" } else { "" };
+                        let title = row
+                            .title
+                            .as_ref()
+                            .map(|title| format!("\t{}", title.as_str()))
+                            .unwrap_or_default();
                         format!(
-                            "{}/{}\t{}\t{}{lock}{prunable}",
+                            "{}/{}\t{}\t{}{lock}{prunable}{title}",
                             row.project.as_str(),
                             row.task.as_str(),
                             branch,

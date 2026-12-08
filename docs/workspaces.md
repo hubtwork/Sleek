@@ -9,7 +9,10 @@ Only register repositories you trust.
 For a read-only repository question, use [registered project inspection](project-inspection.md) instead of opening a worktree.
 
 1. Register a project once. Use `sleek workspace open PROJECT TASK --json`.
-   Use the returned `path` for edits and tests.
+   Use the returned `path` for edits and tests. Give the workspace a short goal
+   with `sleek workspace title PROJECT TASK "One-line goal"`. The same command
+   changes a title without renaming the task, branch, or path. Titles are optional,
+   local to this workspace, and disappear after it is successfully closed.
 2. Discover checkouts with `sleek workspace list [PROJECT] --json`. This is a
    view of managed Git registrations, not a list of files under Sleek Home.
    Locked and prunable records remain visible; detached records have no branch.

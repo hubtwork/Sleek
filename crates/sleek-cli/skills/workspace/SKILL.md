@@ -38,10 +38,14 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   If a decision was selected at a pinned commit, pass `--expect-base <commit>`
   before `--json`. On mismatch, refresh the inspection and resolve the decision
   again; do not retry by dropping the guard.
+  After opening, give the task a short goal title with
+  `sleek workspace title <project-id> <task-id> "<title>"` when the goal is known.
+  If naming fails, report it without opening a second worktree.
   Do not modify the original checkout.
-- **Continue a named task:** From the explicitly selected project and task,
-  use `sleek workspace list <project-id> --json` to find exactly that existing
-  registration. A listed path may no longer be a usable checkout. Before
+- **Continue a named task:** In the selected project, list its workspaces with
+  `sleek workspace list <project-id> --json`. Match the given task ID or the
+  one-line title to exactly one existing registration, then use its task ID.
+  Ask if more than one matches. A listed path may no longer be a usable checkout. Before
   editing, run `sleek doctor --workspace <project-id> <task-id> --json` and use
   its `checkout` only if it succeeds. On failure, report the diagnostic and
   stop; do not open a replacement, switch to a sibling, or repair Git state.
@@ -77,7 +81,8 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   commit; verification rejects a stale or wrong task tip. This is committed
   text evidence, not an application test.
 - **List:** Run `sleek workspace list [<project-id>] --json` to find managed
-  tasks. Display their task IDs and branches. For a listing-only request, stop
+  tasks. Display their titles when present, along with task IDs and branches. If
+  a title matches more than one task, ask which ID applies. For a listing-only request, stop
   here.
 - **Preview:** Resolve the exact project and task without guessing. From outside
   the task directory, run

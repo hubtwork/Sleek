@@ -17,6 +17,9 @@ Sleek은 작업마다 별도의 Git 워크트리를 엽니다. 프로세스 권�
 
 1. 프로젝트를 한 번 등록한 다음 `sleek workspace open PROJECT TASK --json`으로
    엽니다. 반환된 `path`에서 수정하고 테스트합니다.
+   `sleek workspace title PROJECT TASK "한 줄 목표"`로 제목을 붙이거나 바꿀 수
+   있습니다. 작업 ID, 브랜치, 경로는 바뀌지 않습니다. 제목은 선택 사항이며,
+   로컬 작업 공간의 정리가 완료되면 목록에서 사라집니다.
 2. `sleek workspace list [PROJECT] --json`으로 찾습니다. 디렉터리를 훑어
    추측하지 않고 관리 중인 Git 등록을 읽습니다. 잠겼거나 Git에서 정리 후보로
    표시된 항목도 보이며, detached 상태이면 브랜치가 없습니다.
