@@ -159,6 +159,28 @@ pub struct Closed {
     pub equivalent_snapshot: bool,
 }
 
+pub struct Title(String);
+
+impl Title {
+    pub const MAX_BYTES: usize = 256;
+
+    pub fn parse(value: &str) -> Result<Self, String> {
+        if value.len() > Self::MAX_BYTES
+            || value.trim().is_empty()
+            || value.chars().any(|c| {
+                c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            })
+        {
+            return Err("workspace title must be a nonempty single line of at most 256 UTF-8 bytes".into());
+        }
+        Ok(Self(value.trim().to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 pub struct Listed {
     pub project: Id,
     pub task: Id,
@@ -167,6 +189,7 @@ pub struct Listed {
     pub head: Option<String>,
     pub locked: bool,
     pub prunable: bool,
+    pub title: Option<Title>,
 }
 
 pub trait ProjectRegistry {
@@ -186,6 +209,13 @@ pub trait WorkspaceGit {
     ) -> Result<(), String>;
     /// Report Git-native records under the expected managed project directory.
     fn list(&self, project: &Project, path: &Path) -> Result<Vec<Listed>, String>;
+    fn set_title(
+        &self,
+        project: &Project,
+        path: &Path,
+        branch: &str,
+        title: &Title,
+    ) -> Result<(), String>;
     /// Preview or perform a checked removal. Keep the branch and verify both
     /// the Git record and directory are gone after Apply.
     fn close(
@@ -254,6 +284,16 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
             (a.project.as_str(), a.task.as_str()).cmp(&(b.project.as_str(), b.task.as_str()))
         });
         Ok(workspaces)
+    }
+
+    pub fn set_title(&self, project: &Id, task: &Id, title: &Title) -> Result<(), String> {
+        let registered = self.registered(project)?;
+        self.git.set_title(
+            &registered,
+            &self.path(project, task),
+            &task_branch(task),
+            title,
+        )
     }
 
     pub fn close(

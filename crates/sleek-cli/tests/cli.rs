@@ -577,6 +577,56 @@ fn workspace_close_previews_then_removes_git_link_and_checkout() {
 }
 
 #[test]
+fn workspace_titles_follow_the_checkout_without_changing_identity() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let task = workspace_fixture(&fixture, "named");
+    workspace_fixture(&fixture, "legacy");
+    let rows = || json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+    let set = |title: &str| fixture.run(&["workspace", "title", "demo", "named", title, "--json"]);
+    let before = rows();
+    assert!(before["workspaces"][0].get("title").is_none());
+    assert!(before["workspaces"][1].get("title").is_none());
+    assert_eq!(json_success(set("초안 보호"))["title"], "초안 보호");
+    assert_eq!(
+        json_success(set("검토한 파일만 커밋"))["title"],
+        "검토한 파일만 커밋"
+    );
+    assert!(!set("bad\nline").status.success());
+    assert!(!set(&"a".repeat(257)).status.success());
+    let mut titled = rows();
+    assert_eq!(titled["workspaces"][1]["title"], "검토한 파일만 커밋");
+    titled["workspaces"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("title");
+    assert_eq!(titled, before);
+    assert!(
+        expect_success(fixture.run(&["workspace", "list", "demo"])).contains("검토한 파일만 커밋")
+    );
+    assert_eq!(fixture_git(&task, &["status", "--porcelain"]), "");
+    fs::write(task.join("draft.txt"), "preserve").unwrap();
+    let blocked = fixture.run(&["workspace", "close", "demo", "named", "--json"]);
+    assert!(!blocked.status.success());
+    assert_eq!(rows()["workspaces"][1]["title"], "검토한 파일만 커밋");
+    assert_eq!(text_at(&task.join("draft.txt")), "preserve");
+    fs::remove_file(task.join("draft.txt")).unwrap();
+    let control = PathBuf::from(fixture_git(&task, &["rev-parse", "--absolute-git-dir"]));
+    let cache = control.join("sleek-title");
+    fs::write(&cache, [0xff]).unwrap();
+    assert_eq!(rows(), before);
+    json_success(set("정리 전 제목"));
+    let closed = json_success(fixture.run(&["workspace", "close", "demo", "named", "--json"]));
+    assert_eq!(closed["branch_kept"], true);
+    assert!(!control.exists());
+    assert_eq!(
+        rows()["workspaces"],
+        serde_json::json!([before["workspaces"][0]])
+    );
+}
+
+#[test]
 fn setup_previews_consent_only_for_a_named_workspace_without_applying_it() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);

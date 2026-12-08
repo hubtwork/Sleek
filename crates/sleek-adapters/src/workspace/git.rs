@@ -229,6 +229,16 @@ impl WorkspaceGit for GitWorktrees {
         Ok(())
     }
 
+    fn set_title(
+        &self,
+        project: &Project,
+        path: &Path,
+        branch: &str,
+        title: &sleek_core::workspace::Title,
+    ) -> Result<(), String> {
+        lifecycle::set_title(&self.home, project, path, branch, title)
+    }
+
     fn list(&self, project: &Project, path: &Path) -> Result<Vec<Listed>, String> {
         lifecycle::list(&self.home, project, path)
     }
