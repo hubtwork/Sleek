@@ -78,10 +78,10 @@ impl CorrectionTemplate {
                     feedback_id: entry.id.clone(),
                     category: entry.category,
                     template: "accepted-decision-v1",
-                    rule: "Before acting on a project decision, resolve the accepted decision at the intended baseline commit with Sleek. Refresh and retry when the baseline is stale; if the accepted decision is missing, ask rather than substituting a draft or local edit.",
+                    rule: "Before acting, resolve the accepted decision at the intended baseline commit. If Sleek asks to refresh the baseline, inspect once and retry. For an explicit commit, retry the same commit and stop if it is still unavailable. Only use a new pin when the task asks for the latest baseline. If the accepted decision is missing, ask instead of substituting a draft or local edit.",
                     replay_cases: [
                         "Use the accepted decision at the requested commit even when a newer draft or local edit exists.",
-                        "Refresh and resolve again on a stale baseline; do not substitute a different commit when one was explicitly requested.",
+                        "After refreshing once, report an explicit commit that is still unavailable; do not retry indefinitely or substitute the new baseline.",
                         "Stop and ask when the requested commit has no accepted decision.",
                     ],
                 })
