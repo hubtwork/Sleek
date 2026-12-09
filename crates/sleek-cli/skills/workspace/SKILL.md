@@ -94,8 +94,10 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   that the task branch is retained. Do not close or push merely because a
   session is ending.
 - **If approval is required:** `approval_required` means clean but locally
-  unshared history. Prefer integrating and refreshing the baseline. If the
-  user wants to retain a branch that may be the only verified copy, preview
+  unshared history. After integration, explicitly refresh the workspace
+  baseline with `sleek project inspect <project-id> --refresh`, then preview
+  again. Do not open a spare task to refresh. If the user wants to retain a
+  branch that may be the only verified copy, preview
   with `--keep-unshared --dry-run` and confirm the exact task and branch
   before applying. A ready preview is not approval.
 - **If blocked:** Preserve the workspace, give the reason and the next safe

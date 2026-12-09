@@ -1,6 +1,12 @@
 //! Resolve and read an explicitly pinned revision of a registered project.
 use super::{Id, Project, ProjectRegistry, Workspace};
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum InspectionMode {
+    SnapshotOnly,
+    RefreshWorkspaceBaseline,
+}
+
 pub struct Inspected {
     pub commit: String,
     pub baseline: String,
@@ -57,7 +63,7 @@ impl From<SnapshotReadError> for String {
 
 pub trait ProjectRead {
     /// Fetch a registered baseline. Never substitute a cached revision when fetching fails.
-    fn inspect(&self, project: &Project) -> Result<Inspected, String>;
+    fn inspect(&self, project: &Project, mode: InspectionMode) -> Result<Inspected, String>;
     /// Read a regular UTF-8 file from an exact revision reachable from the inspected baseline.
     fn read(
         &self,
@@ -76,8 +82,8 @@ pub trait ProjectRead {
 }
 
 impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
-    pub fn inspect(&self, project: &Id) -> Result<Inspected, String> {
-        self.git.inspect(&self.registered(project)?)
+    pub fn inspect(&self, project: &Id, mode: InspectionMode) -> Result<Inspected, String> {
+        self.git.inspect(&self.registered(project)?, mode)
     }
 
     pub fn read(&self, project: &Id, commit: &str, path: &str) -> Result<String, String> {

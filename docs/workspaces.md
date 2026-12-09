@@ -65,7 +65,10 @@ Close accepts either reachable task history or an **identical committed
 snapshot** against the last locally fetched baseline. An identical snapshot can
 occur after a squash merge: Sleek shows the match without claiming it verified a
 PR or shared the original commit IDs. The local task branch is always kept.
-Close does not fetch or push; opening a different task can refresh the baseline.
+Close does not fetch or push. After integration, run
+`sleek project inspect PROJECT --refresh` to update the workspace baseline
+without opening another task, then rerun the preview. Default inspection
+does not move the baseline used by close.
 If the history is unreachable and the snapshots differ, preview with
 `--keep-unshared --dry-run` and apply `--keep-unshared` only if you accept retaining
 the local branch as the only verified copy. All file, lock and ownership checks
