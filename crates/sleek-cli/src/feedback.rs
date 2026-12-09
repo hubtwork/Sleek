@@ -5,7 +5,7 @@ use sleek_adapters::feedback::{Inbox, SCHEMA_VERSION};
 use sleek_core::feedback::{Category, CorrectionPreview, CorrectionTemplate, Id};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "use sleek feedback add --kind <category>, list [--kind <category>] [--json], remove <id>, or preview <id> --template stale-e2e-v1 [--json]";
+const USAGE: &str = "use sleek feedback add --kind <category>, list [--kind <category>] [--json], remove <id>, or preview <id> --template <accepted-decision-v1|stale-e2e-v1> [--json]";
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     match args {
