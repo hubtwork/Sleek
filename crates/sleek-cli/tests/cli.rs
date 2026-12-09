@@ -822,6 +822,13 @@ fn workspace_close_accepts_an_exact_squash_snapshot_but_keeps_the_task_history()
     assert_eq!(preview["unshared_history"], true);
     assert!(path.join(".git").is_file());
 
+    let plain =
+        expect_success(fixture.run(&["workspace", "close", "demo", "squashed", "--dry-run"]));
+    assert!(plain.contains("would remove workspace"));
+    assert!(plain.contains("would keep local branch sleek/squashed"));
+    assert!(plain.contains("original task tip is not reachable from it"));
+    assert!(plain.contains("Other refs were not checked."));
+
     fs::write(path.join("local.txt"), "keep").unwrap();
     workspace_close_blocked(&fixture, "squashed", "ignored or untracked");
     fs::remove_file(path.join("local.txt")).unwrap();

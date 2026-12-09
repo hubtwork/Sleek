@@ -462,13 +462,17 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                 |err| err.blocker().map_or(Outcome::Failed, Outcome::Blocked),
             )?;
             let preview = closed.mode == CloseMode::Preview;
-            let verb = if preview { "would close" } else { "closed" };
-            let history = if closed.equivalent_snapshot {
-                "; snapshot matches the fetched baseline, original history stays local"
-            } else if closed.unshared_history {
-                "; task history only verified on retained local branch"
+            let (workspace_action, branch_action) = if preview {
+                ("would remove workspace", "would keep local branch")
             } else {
-                ""
+                ("removed workspace", "kept local branch")
+            };
+            let history = if closed.equivalent_snapshot {
+                "Files match the fetched baseline, but the original task tip is not reachable from it."
+            } else if closed.unshared_history {
+                "The task tip is not reachable from the fetched baseline."
+            } else {
+                "The task tip is reachable from the fetched baseline."
             };
             Ok((
                 json!({
@@ -479,9 +483,9 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
                     "equivalent_snapshot": closed.equivalent_snapshot
                 }),
                 format!(
-                    "{verb} {} at {} (branch kept){history}",
-                    closed.branch,
-                    closed.path.display()
+                    "{workspace_action} at {}; {branch_action} {}. {history} Other refs were not checked.",
+                    closed.path.display(),
+                    closed.branch
                 ),
             ))
         }
