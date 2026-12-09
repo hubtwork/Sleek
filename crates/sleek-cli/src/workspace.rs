@@ -3,7 +3,7 @@ use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
 use sleek_adapters::GhRepository;
 use sleek_core::observability::{Operation, Outcome};
 use sleek_core::workspace::{
-    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, Project,
+    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, InspectionMode, Project,
     SnapshotReadError, Source, Title, Workspace,
 };
 use std::path::Path;
@@ -203,18 +203,28 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             service.register(&project)?;
             Ok((json!({"id": id}), format!("registered {id}")))
         }
-        ("project", [action, project]) if action == "inspect" => {
+        ("project", [action, project, rest @ ..]) if action == "inspect" => {
+            let mode = match rest {
+                [] => InspectionMode::SnapshotOnly,
+                [flag] if flag == "--refresh" => InspectionMode::RefreshWorkspaceBaseline,
+                _ => return Err("use project inspect PROJECT [--refresh] [--json]".into()),
+            };
             let id = Id::parse(project)?;
             let snapshot = super::observability::measure(
                 &home,
                 Operation::ProjectInspect,
-                || service.inspect(&id),
+                || service.inspect(&id, mode),
                 |_| Outcome::Failed,
             )?;
-            Ok((
-                json!({"project":project, "commit":snapshot.commit, "baseline":snapshot.baseline}),
-                format!("{project}\t{}\t{}", snapshot.commit, snapshot.baseline),
-            ))
+            let mut value = json!({
+                "project":project, "commit":snapshot.commit, "baseline":snapshot.baseline
+            });
+            let mut human = format!("{project}\t{}\t{}", snapshot.commit, snapshot.baseline);
+            if mode == InspectionMode::RefreshWorkspaceBaseline {
+                value["workspace_baseline_updated"] = json!(true);
+                human.push_str("\nWorkspace baseline updated; no worktree changed.");
+            }
+            Ok((value, human))
         }
         ("project", [action, project, commit, key]) if action == "decision" => {
             let decision =

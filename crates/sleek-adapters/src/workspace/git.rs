@@ -9,6 +9,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub(super) const WORKSPACE_BASE: &str = "refs/heads/sleek-base";
+
 pub struct GitWorktrees {
     pub(super) home: PathBuf,
 }
@@ -149,11 +151,10 @@ fn prepare_open_base<'a>(
     project: &Project,
     expected: Option<&'a str>,
 ) -> Result<&'a str, String> {
-    const BASE: &str = "refs/heads/sleek-base";
     const CANDIDATE: &str = "refs/sleek/open-candidate";
     let Some(expected) = expected else {
-        refresh(repo, project, BASE)?;
-        return Ok(BASE);
+        refresh(repo, project, WORKSPACE_BASE)?;
+        return Ok(WORKSPACE_BASE);
     };
 
     refresh(repo, project, CANDIDATE)?;
@@ -171,7 +172,7 @@ fn prepare_open_base<'a>(
     }
 
     run(
-        bare(repo).args(["update-ref", BASE, expected]),
+        bare(repo).args(["update-ref", WORKSPACE_BASE, expected]),
         "record the verified workspace baseline",
     )?;
     Ok(expected)

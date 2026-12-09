@@ -782,7 +782,34 @@ fn workspace_close_accepts_an_exact_squash_snapshot_but_keeps_the_task_history()
     let squash = fixture_commit(&source, "final");
     assert_ne!(tip, squash);
     workspace_close_blocked(&fixture, "squashed", "not reachable");
-    workspace_fixture(&fixture, "refresh-baseline");
+    let managed = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
+    let cached = fixture_git(&managed, &["rev-parse", "refs/heads/sleek-base"]);
+    let snapshot = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(snapshot["commit"], squash);
+    assert_eq!(
+        fixture_git(&managed, &["rev-parse", "refs/heads/sleek-base"]),
+        cached
+    );
+    let listed = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+    let moved = source.with_extension("unavailable");
+    fs::rename(&source, &moved).unwrap();
+    assert!(!fixture
+        .run(&["project", "inspect", "demo", "--refresh", "--json"])
+        .status
+        .success());
+    assert_eq!(
+        fixture_git(&managed, &["rev-parse", "refs/heads/sleek-base"]),
+        cached
+    );
+    fs::rename(&moved, &source).unwrap();
+    let refreshed =
+        json_success(fixture.run(&["project", "inspect", "demo", "--refresh", "--json"]));
+    assert_eq!(refreshed["commit"], squash);
+    assert_eq!(refreshed["workspace_baseline_updated"], true);
+    assert_eq!(
+        json_success(fixture.run(&["workspace", "list", "demo", "--json"])),
+        listed
+    );
     let preview = json_success(fixture.run(&[
         "workspace",
         "close",
@@ -803,7 +830,6 @@ fn workspace_close_accepts_an_exact_squash_snapshot_but_keeps_the_task_history()
     assert_eq!(closed["equivalent_snapshot"], true);
     assert_eq!(closed["branch_kept"], true);
     assert!(!path.exists());
-    let managed = fixture.0.join("test-home/.sleek/sandbox/projects/demo");
     assert_eq!(
         fixture_git(&managed, &["rev-parse", "refs/heads/sleek/squashed"]),
         tip

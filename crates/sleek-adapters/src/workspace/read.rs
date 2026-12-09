@@ -1,8 +1,8 @@
 //! Read committed content from an explicitly inspected project snapshot.
-use super::git::{bare, prepare_repo, refresh, GitWorktrees};
+use super::git::{bare, prepare_repo, refresh, run, GitWorktrees, WORKSPACE_BASE};
 use super::{dir, existing_dir, full_hash, sandbox, Lock};
 use sleek_core::workspace::{
-    Inspected, Project, ProjectRead, SearchMatch, SearchResults, SnapshotReadError,
+    Inspected, InspectionMode, Project, ProjectRead, SearchMatch, SearchResults, SnapshotReadError,
     TaskSnapshotRead,
 };
 use std::io::{BufRead, BufReader, Read};
@@ -15,7 +15,7 @@ const MAX_ROW_BYTES: usize = 64 * 1024;
 const MAX_PATH_BYTES: usize = 4096 + 65;
 
 impl ProjectRead for GitWorktrees {
-    fn inspect(&self, project: &Project) -> Result<Inspected, String> {
+    fn inspect(&self, project: &Project, mode: InspectionMode) -> Result<Inspected, String> {
         let root = sandbox(&self.home, true)?.ok_or("missing sandbox directory")?;
         let projects = root.join("projects");
         dir(&projects)?;
@@ -23,9 +23,14 @@ impl ProjectRead for GitWorktrees {
         let (_guard, lock_file) = Lock::acquire(projects.join(format!("{id}.lock")))?;
         drop(lock_file);
         let repo = prepare_repo(&projects, id)?;
-        // Inspection must not move the last-open baseline used by workspace close.
         let baseline = refresh(&repo, project, INSPECTION_HEAD)?;
         let commit = object(&repo, INSPECTION_HEAD)?;
+        if mode == InspectionMode::RefreshWorkspaceBaseline {
+            run(
+                bare(&repo).args(["update-ref", "--no-deref", WORKSPACE_BASE, &commit]),
+                "update the workspace baseline",
+            )?;
+        }
         Ok(Inspected { commit, baseline })
     }
 

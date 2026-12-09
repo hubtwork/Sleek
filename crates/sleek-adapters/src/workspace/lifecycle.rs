@@ -1,5 +1,5 @@
 //! Verify local Git ownership before listing or removing a task worktree.
-use super::git::{bare, git, run};
+use super::git::{bare, git, run, WORKSPACE_BASE};
 use super::{at, existing_dir, full_hash, sandbox, Lock};
 use sleek_core::workspace::{
     CloseBlocker, CloseError, CloseMode, CloseSafety, HistoryPolicy, Id, Listed, Project, Title,
@@ -215,7 +215,13 @@ pub(super) fn close(
         && !safety.equivalent_snapshot
         && history == HistoryPolicy::RequireIntegrated
     {
-        return Err(CloseError::blocked(CloseBlocker::UnsharedCommits, "task has commits not reachable from the last fetched baseline; integrate and refresh, or explicitly acknowledge retaining the local task branch with --keep-unshared"));
+        return Err(CloseError::blocked(
+            CloseBlocker::UnsharedCommits,
+            format!(
+                "task has commits not reachable from the last fetched baseline; after integration, run sleek project inspect {} --refresh and retry close, or explicitly acknowledge retaining the local task branch with --keep-unshared",
+                project.id().as_str()
+            ),
+        ));
     }
     if mode == CloseMode::Preview {
         return Ok(safety);
@@ -350,12 +356,7 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, C
     }
 
     let mut ancestry = configure(bare(repo));
-    ancestry.args([
-        "merge-base",
-        "--is-ancestor",
-        &branch_ref,
-        "refs/heads/sleek-base",
-    ]);
+    ancestry.args(["merge-base", "--is-ancestor", &branch_ref, WORKSPACE_BASE]);
     let result = ancestry
         .output()
         .map_err(|err| format!("check task history: {err}"))?;
@@ -373,7 +374,7 @@ fn verify_close(repo: &Path, path: &Path, branch: &str) -> Result<CloseSafety, C
             configure(bare(repo)).args([
                 "rev-parse",
                 &format!("{branch_ref}^{{tree}}"),
-                "refs/heads/sleek-base^{tree}",
+                &format!("{WORKSPACE_BASE}^{{tree}}"),
             ]),
             "compare task and baseline snapshots",
         )?;
