@@ -28,8 +28,10 @@ For a read-only repository question, use [registered project inspection](project
    observability is enabled, it records the preview outcome separately.
 4. If ready, run the same command without `--dry-run`. Sleek repeats validation,
    calls Git's normal worktree removal without force, and verifies both the
-   worktree directory and its registration are gone. The task branch stays.
-   For a new task, choose a new ID rather than reusing a closed branch's name.
+   worktree directory and its registration are gone. It no longer appears in
+   the active workspace list. The task branch remains in Sleek's managed Git
+   repository, not as an active checkout. For a new task, choose a new ID rather
+   than reusing the retained branch's name.
 
 When work depends on a decision loaded at a pinned commit, use
 `sleek workspace open PROJECT TASK --expect-base COMMIT --json`.
@@ -63,8 +65,10 @@ third-party changes to Git or files between verification and removal.
 
 Close accepts either reachable task history or an **identical committed
 snapshot** against the last locally fetched baseline. An identical snapshot can
-occur after a squash merge: Sleek shows the match without claiming it verified a
-PR or shared the original commit IDs. The local task branch is always kept.
+occur after a squash merge: the files can match while the original task tip is
+not reachable from the fetched baseline. Sleek checks only that baseline, not
+whether other refs or a PR contain the task tip. It keeps the local task branch
+so the original commits remain recoverable even if those other refs don't exist.
 Close does not fetch or push. After integration, run
 `sleek project inspect PROJECT --refresh` to update the workspace baseline
 without opening another task, then rerun the preview. Default inspection
