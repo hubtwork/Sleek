@@ -229,10 +229,9 @@ fn correction_preview_uses_only_the_selected_entry_and_never_applies_a_rule() {
     assert_eq!(decision["kind"], "context_missing");
     assert_eq!(decision["verification"], "not_verified");
     assert_eq!(decision["active"], false);
-    assert!(decision["rule"]
-        .as_str()
-        .unwrap()
-        .contains("baseline commit"));
+    let rule = decision["rule"].as_str().unwrap();
+    assert!(rule.contains("inspect once and retry"));
+    assert!(rule.contains("retry the same commit and stop if it is still unavailable"));
     assert!(!preview(&selected, "accepted-decision-v1").status.success());
     assert!(!preview(&decision_feedback, "stale-e2e-v1").status.success());
     assert_eq!(fs::read(selected_file).unwrap(), before);
