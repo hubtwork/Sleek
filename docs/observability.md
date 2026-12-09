@@ -48,7 +48,9 @@ aggregated per day. Zero means no retained observations, not proof of no
 activity. The journal retention window (30 UTC days by default) still governs
 the overall totals, and short retention or the size cap can also limit what
 appears in chart buckets. Codex Bash completion callback counts are shown
-separately and do not indicate commands run, success, or coverage.
+separately and do not indicate commands run, success, or coverage. Recent
+blocked rows show the recorded reason as a fixed label, not a path, command
+argument, or raw error message.
 
 This is intentionally lighter than Grafana (no metrics backend) or LangSmith
 (no agent trace collector). It monitors only recorded Sleek CLI work and the

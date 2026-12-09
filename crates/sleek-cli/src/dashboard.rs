@@ -5,6 +5,7 @@ use sleek_adapters::observability::Snapshot;
 use sleek_core::observability::{
     summarize_daily, DailyObservation, JournalEvent, Operation, Outcome, UTC_DAY_MS,
 };
+use sleek_core::workspace::CloseBlocker;
 use std::fmt::Write as _;
 use std::io::Write as _;
 
@@ -130,24 +131,33 @@ fn render(snapshot: &Snapshot, recording: bool, view: View, time: u64) -> String
     } else {
         page.push_str(r#"<div class="scroll"><table><thead><tr><th scope="col">Observed at</th><th scope="col">Event</th><th scope="col">Outcome</th><th scope="col">Duration</th></tr></thead><tbody>"#);
         for event in snapshot.events.iter().take(RECENT_LIMIT) {
-            let (label, state, tone, duration) = match event {
+            let (label, state, tone, detail, duration) = match event {
                 JournalEvent::Cli(event) => {
-                    let (state, tone) = match event.outcome {
-                        Outcome::Succeeded => ("Success", "ok"),
-                        Outcome::Blocked(_) => ("Blocked", "blocked"),
-                        Outcome::Failed => ("Failed", "failed"),
+                    let (state, tone, detail) = match event.outcome {
+                        Outcome::Succeeded => ("Success", "ok", None),
+                        Outcome::Blocked(reason) => {
+                            ("Blocked", "blocked", Some(blocker_label(reason)))
+                        }
+                        Outcome::Failed => ("Failed", "failed", None),
                     };
                     (
                         operation_label(event.operation),
                         state,
                         tone,
+                        detail,
                         Some(event.duration_ms),
                     )
                 }
-                JournalEvent::CodexBash(_) => ("Codex Bash callback", "Received", "observed", None),
+                JournalEvent::CodexBash(_) => {
+                    ("Codex Bash callback", "Received", "observed", None, None)
+                }
             };
-            write!(page, "<tr><td>{}</td><th scope=\"row\">{label}</th><td><span class=\"badge {tone}\">{state}</span></td><td>{}</td></tr>",
-                utc(event.timestamp_unix_ms()), millis(duration)).unwrap();
+            write!(page, "<tr><td>{}</td><th scope=\"row\">{label}</th><td><span class=\"badge {tone}\">{state}</span>",
+                utc(event.timestamp_unix_ms())).unwrap();
+            if let Some(detail) = detail {
+                write!(page, r#"<small class="outcome-detail">{detail}</small>"#).unwrap();
+            }
+            write!(page, "</td><td>{}</td></tr>", millis(duration)).unwrap();
         }
         page.push_str("</tbody></table></div>");
     }
@@ -157,6 +167,20 @@ fn render(snapshot: &Snapshot, recording: bool, view: View, time: u64) -> String
         "</section><footer>Generated from one local snapshot. Regenerate the file to include new records.</footer></main></body></html>\n"
     });
     page
+}
+
+fn blocker_label(reason: CloseBlocker) -> &'static str {
+    match reason {
+        CloseBlocker::MissingWorktree => "Worktree missing",
+        CloseBlocker::UnsafeWorktree => "Unsafe worktree state",
+        CloseBlocker::InsideWorktree => "Command run inside worktree",
+        CloseBlocker::LockedWorktree => "Worktree locked",
+        CloseBlocker::ActiveGitOperation => "Git operation in progress",
+        CloseBlocker::TrackedChanges => "Uncommitted tracked changes",
+        CloseBlocker::UnsupportedIndex => "Unsupported Git index",
+        CloseBlocker::LocalFiles => "Untracked or ignored files",
+        CloseBlocker::UnsharedCommits => "Unshared task commits",
+    }
 }
 
 fn activity(page: &mut String, events: &[JournalEvent], now: u64) {

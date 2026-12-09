@@ -2021,6 +2021,32 @@ fn dashboard_is_offline_and_distinguishes_cli_outcomes_from_codex_callbacks() {
 }
 
 #[test]
+fn dashboard_recent_blocks_show_only_the_fixed_reason_labels() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let task = workspace_fixture(&fixture, "fixture-private-task-name");
+    fixture_commit(&task, "unshared content");
+    let draft = task.join("fixture-private-draft-name.txt");
+    fs::write(&draft, "fixture-private-draft-content").unwrap();
+    workspace_close_blocked(
+        &fixture,
+        "fixture-private-task-name",
+        "ignored or untracked",
+    );
+
+    fs::remove_file(draft).unwrap();
+    workspace_close_blocked(&fixture, "fixture-private-task-name", "not reachable");
+
+    let html = expect_success(fixture.run(&["dashboard", "--html"]));
+    let (_, recent) = html.split_once("id=\"recent\"").unwrap();
+    for label in ["Untracked or ignored files", "Unshared task commits"] {
+        assert!(recent.contains(label), "missing recorded blocker: {label}");
+    }
+    assert!(!html.contains("fixture-private"));
+}
+
+#[test]
 fn dashboard_does_not_render_zero_totals_on_storage_error() {
     let fixture = Project::new();
     let home = fixture.native(".sleek");
