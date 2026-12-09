@@ -4,6 +4,7 @@ use std::str::FromStr;
 
 pub enum CorrectionTemplate {
     StaleE2e,
+    AcceptedDecision,
 }
 
 impl FromStr for CorrectionTemplate {
@@ -12,7 +13,8 @@ impl FromStr for CorrectionTemplate {
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "stale-e2e-v1" => Ok(Self::StaleE2e),
-            _ => Err("unknown correction template; choose stale-e2e-v1"),
+            "accepted-decision-v1" => Ok(Self::AcceptedDecision),
+            _ => Err("unknown correction template; choose accepted-decision-v1 or stale-e2e-v1"),
         }
     }
 }
@@ -71,7 +73,21 @@ impl CorrectionTemplate {
                     "A fresh pass from the approved checker on the exact commit can verify it.",
                 ],
             }),
+            Self::AcceptedDecision if entry.category == Category::ContextMissing => {
+                Ok(CorrectionPreview {
+                    feedback_id: entry.id.clone(),
+                    category: entry.category,
+                    template: "accepted-decision-v1",
+                    rule: "Before acting on a project decision, resolve the accepted decision at the intended baseline commit with Sleek. Refresh and retry when the baseline is stale; if the accepted decision is missing, ask rather than substituting a draft or local edit.",
+                    replay_cases: [
+                        "Use the accepted decision at the requested commit even when a newer draft or local edit exists.",
+                        "Refresh and resolve again on a stale baseline; do not substitute a different commit when one was explicitly requested.",
+                        "Stop and ask when the requested commit has no accepted decision.",
+                    ],
+                })
+            }
             Self::StaleE2e => Err("stale-e2e-v1 requires verification_gap feedback"),
+            Self::AcceptedDecision => Err("accepted-decision-v1 requires context_missing feedback"),
         }
     }
 }

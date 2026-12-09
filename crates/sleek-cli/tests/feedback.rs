@@ -187,6 +187,7 @@ fn correction_preview_uses_only_the_selected_entry_and_never_applies_a_rule() {
     let selected = add("verification_gap");
     let also_matches = add("verification_gap");
     let wrong_kind = add("tool_friction");
+    let decision_feedback = add("context_missing");
     let root = fixture.home().join("state/feedback");
     let selected_file = root.join(format!("{selected}.json"));
     let before = fs::read(&selected_file).unwrap();
@@ -223,6 +224,17 @@ fn correction_preview_uses_only_the_selected_entry_and_never_applies_a_rule() {
     assert_eq!(candidate["active"], false);
     assert!(candidate["rule"].as_str().unwrap().contains("exact commit"));
     assert_eq!(candidate["replay_cases"].as_array().unwrap().len(), 3);
+    let decision = json(preview(&decision_feedback, "accepted-decision-v1"));
+    assert_eq!(decision["feedback_id"], decision_feedback);
+    assert_eq!(decision["kind"], "context_missing");
+    assert_eq!(decision["verification"], "not_verified");
+    assert_eq!(decision["active"], false);
+    assert!(decision["rule"]
+        .as_str()
+        .unwrap()
+        .contains("baseline commit"));
+    assert!(!preview(&selected, "accepted-decision-v1").status.success());
+    assert!(!preview(&decision_feedback, "stale-e2e-v1").status.success());
     assert_eq!(fs::read(selected_file).unwrap(), before);
     assert!(!root.join("inbox.lock").exists());
     assert!(!fixture.home().join("profile").exists());

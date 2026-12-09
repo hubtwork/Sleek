@@ -45,7 +45,7 @@ Usage:
   sleek feedback add --kind <category>
   sleek feedback list [--kind <category>] [--json]
   sleek feedback remove <id>
-  sleek feedback preview <id> --template stale-e2e-v1 [--json]
+  sleek feedback preview <id> --template <accepted-decision-v1|stale-e2e-v1> [--json]
   sleek dashboard [--no-browser]
   sleek dashboard --html > sleek-dashboard.html
   sleek observe codex-post-tool-use
