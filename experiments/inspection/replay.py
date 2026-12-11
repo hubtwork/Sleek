@@ -39,7 +39,7 @@ CASES = [
 ]
 
 
-def replay(binary, output, root):
+def replay(binary, output, root, attempts=False):
     env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "WINDIR", "TMP", "TEMP")
            if k in os.environ}
     home = root / "home"
@@ -86,19 +86,22 @@ def replay(binary, output, root):
         raise ValueError("inspection pin differs from fixture commit")
     output.mkdir(parents=True, exist_ok=False)
     (output / "inspect.stdout").write_bytes(inspected.stdout)
-    results = []
-    for name, prompt, op, operand, flags, sources, truncated in CASES:
-        requested = "0" * 40 if name == "unavailable" else pin
-        args = [op, "demo", requested, operand, *flags]
+    def measure(name, args):
         start = perf_counter_ns()
         run = cli(*args)
         elapsed = perf_counter_ns() - start
         for stream in ("stdout", "stderr"):
             (output / f"{name}.{stream}").write_bytes(getattr(run, stream))
-        row = dict(case=name, prompt=prompt, argv=["project", *args, "--json"],
-                   commit=requested, exit_code=run.returncode,
-                   stdout_bytes=len(run.stdout), stderr_bytes=len(run.stderr),
-                   elapsed_ns=elapsed)
+        row = dict(case=name, argv=["project", *args, "--json"], commit=args[2],
+                   exit_code=run.returncode, stdout_bytes=len(run.stdout),
+                   stderr_bytes=len(run.stderr), elapsed_ns=elapsed)
+        return run, row
+
+    results = []
+    for name, prompt, op, operand, flags, sources, truncated in CASES:
+        requested = "0" * 40 if name == "unavailable" else pin
+        run, row = measure(name, [op, "demo", requested, operand, *flags])
+        row["prompt"] = prompt
         if name == "unavailable":
             passed = (run.returncode != 0 and
                       b"not reachable" in run.stdout + run.stderr)
@@ -121,11 +124,64 @@ def replay(binary, output, root):
         raise SystemExit("oracle mismatch; see results.json")
     print(f"{pin}  {len(results)} retrievals passed")
 
+    if attempts:
+        with (output / "attempts.jsonl").open("x", encoding="utf-8") as journal:
+            for repeat in range(1, 4):
+                for recipe in ("direct", "widen", "short_window"):
+                    replay_route(measure, journal, pin, repeat, recipe)
+
+
+def replay_route(measure, journal, pin, repeat, recipe):
+    """Identify the active route and its policy, citing both committed lines."""
+    attempt = 0
+
+    def record(args, reason, expected, outcome):
+        nonlocal attempt
+        attempt += 1
+        name = f"route-{repeat}-{recipe}-{attempt}"
+        run, row = measure(name, [args[0], "demo", pin, *args[1:]])
+        wire = (json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        passed = run.returncode == 0 and run.stdout == wire and not run.stderr
+        row.update(task_id="active-route-and-policy", recipe=recipe, repeat=repeat,
+                   attempt=attempt, reason=reason, expected_stdout_bytes=len(wire),
+                   outcome=outcome if passed else "oracle_failure", passed=passed)
+        journal.write(json.dumps(row) + "\n")
+        journal.flush()
+        if not passed:
+            raise SystemExit(f"{name}: oracle mismatch; see attempts.jsonl and raw streams")
+        return json.loads(run.stdout)
+
+    def search(scope, reason):
+        args = ["search", "route = amber"]
+        hits = [] if scope == ARCHIVE else [
+            {"path": ACTIVE, "line": 2, "text": "route = amber"}]
+        expected = dict(project="demo", commit=pin, matches=hits, truncated=False)
+        if scope:
+            args.extend(["--path", scope])
+            expected["scope"] = scope
+        return record(args, reason, expected, "hit" if hits else "no_hit")
+
+    result = search(ARCHIVE if recipe == "widen" else ACTIVE, "initial")
+    if not result["matches"]:
+        result = search(None, "widen")
+    hit, = result["matches"]
+    start = hit["line"]
+    end = start if recipe == "short_window" else start + 1
+    extent = dict(start=start, end=end)
+    text = "".join(FILES[ACTIVE].splitlines(keepends=True)[start - 1:end])
+    complete = text == "route = amber\npolicy = amber\n"
+    expected = dict(project="demo", commit=pin, path=ACTIVE, text=text,
+                    actual=extent, requested=extent, has_before=True, eof=end == 3)
+    record(["read", hit["path"], "--lines", f"{start}-{end}"], "follow_up",
+           expected, "correct" if complete else "evidence_missing")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path, help="new directory for synthetic evidence")
+    parser.add_argument("--attempts", action="store_true",
+                        help="also replay multi-command recipes (requires --path and --lines)")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as scratch:
-        replay(args.binary.resolve(), args.output.resolve(), Path(scratch))
+        replay(args.binary.resolve(), args.output.resolve(), Path(scratch), args.attempts)

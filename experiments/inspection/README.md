@@ -14,3 +14,15 @@ On Windows use the built sleek.exe. Choose a new output directory each time. Eve
 The cross-file question has two retrievals: active/routing.txt line 2 selects amber, and policy/limits.txt line 2 permits seven retries. For task totals add both calls. The archived violet route makes an unscoped lookup ambiguous. The long file has 36 complete 267-byte lines; the dirty source contains cobalt while the inspected commit contains amber. An absent literal at a valid pin succeeds; reading at an unavailable full hash fails. Inspect the oracle, requests, exit codes, raw streams and byte counts beside the wall time for each case in the output directory.
 
 Time includes process startup and Git work for that retrieval. Build, registration, initial inspection and evidence writes are outside the timer. OS caches may be warm. Fixed call order and three repetitions support paired replay but do not establish production latency. No model or host session participates. Token usage, task reasoning quality and billable savings require a separate experiment. See [tracking issue #66](https://github.com/hubtwork/Sleek/issues/66).
+
+## Compare retrieval attempts
+
+Pass a binary built with scoped search and ranged read, available together at develop commit `113fb161ea91ccfec37ec339ac4e4958b6108694`:
+
+```sh
+python3 experiments/inspection/replay.py /path/to/sleek results-attempts --attempts
+```
+
+After the nine baseline calls, three fixed-order repetitions compare recipes for the same task: cite the active route **and** its policy at lines 2–3 of active/routing.txt. The direct recipe searches that file and reads both lines. The widening recipe first searches the archive, gets zero matches, then searches the whole pinned fixture before reading. The short window returns only line 2 and earns `evidence_missing` even though the CLI succeeds.
+
+Group attempts.jsonl by task_id, recipe and repeat. Sum stdout/stderr bytes and elapsed_ns over **every** attempt, including a no-hit. Outcomes distinguish intermediate hits and misses, final correctness and missing evidence. The recorder checks exact serialized JSON against the fixture oracle and saves the measured row and raw streams before stopping on a retrieval mismatch. The ordinary nine-case baseline and results.json remain available without the option.
