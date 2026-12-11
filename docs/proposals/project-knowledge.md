@@ -64,7 +64,15 @@ The pair `namespace` and `id` identifies the record across revisions. Bind `pilo
 
 **Promotion.** Read the original pin and compare the cited source at the intended current baseline. If they conflict, preserve the existing project answer and take the discrepancy to the owner. On explicit approval, the maintainer commits the reviewed fact and provenance to a project document. A decision additionally requires a deliberately selected decision ref. An opted-in capture or a prepared diff grants neither authority. Discard unwanted candidates locally.
 
-**Later lookup and retraction.** A later session inspects the registered project, reads the relevant source at that pin and reports its path. For a decision it resolves the ref. To retract, the owner records a reviewed change with the reason and removes or replaces the ref. A new inspection must then resolve the new choice or report unresolved authority. An explicitly requested older reachable pin still yields the historical answer. This retraction sequence is a proposed replay, not a measured result here.
+**Later lookup and retraction.** A later session inspects the registered project, reads the relevant source at that pin and reports its path. For a decision it resolves the ref. To retract, the owner records a reviewed change with the reason and removes or replaces the ref. A new inspection must then resolve the new choice or report unresolved authority. An explicitly requested older reachable pin still yields the historical answer. A disposable replay with Sleek built from develop `113fb161ea91ccfec37ec339ac4e4958b6108694` inspected three successive commits. After the final inspection, the same `project decision demo <pin> output --json` invocation returned the following results.
+
+| Reachable fixture pin | Ref state | Observed result |
+| --- | --- | --- |
+| `3ad95094ae1dcfca3f76a9a05b1f5696c941f913` | Selected the first document | `docs/first.md`, text `ready` |
+| `7520b2bb00b1d208cd625f31bf6157f93c5c0437` | Removed | Nonzero exit and `confirm_decision`. A separate pinned read still found “pending alternative: hold” in `docs/candidate.md`. |
+| `89c6aefa226dd6574215e3e16db6c172604c9564` | Selected the replacement | `docs/replacement.md`, text `available` |
+
+Two successful pinned reads of `docs/source.md` returned `one` at the first commit and `two` at the second. This exposes the source change to a reviewer. Deciding whether it conflicts with a candidate still requires comparing the statements and their applicability. To reproduce, run the script with `sh replay.sh /absolute/path/to/sleek`; it creates a fresh Git fixture and Sleek home. [Replay script](https://github.com/hubtwork/Sleek/blob/9d814a9c76dd6adc2c100117b10eecf4d086afd9/retraction/replay.sh) · [CLI output](https://github.com/hubtwork/Sleek/blob/9d814a9c76dd6adc2c100117b10eecf4d086afd9/retraction/result.log)
 
 ## Fit with existing Sleek files
 
