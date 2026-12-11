@@ -17,7 +17,10 @@ Sleek에 등록된 프로젝트의 커밋된 코드만 확인할 때 쓰는 흐�
 ```sh
 sleek project search demo "$COMMIT" 'map[key]' --limit 10 --json
 sleek project read demo "$COMMIT" 'src/example.rs' --json
+sleek project read demo "$COMMIT" 'src/example.rs' --lines 8-12 --json
 ```
+
+`--lines START-END`는 1부터 시작하며 양 끝 줄을 포함합니다. JSON은 줄바꿈을 보존하고 요청 범위, 실제 범위(비어 있으면 null), `has_before`, `eof`를 반환합니다. 끝은 EOF에서 잘리며 시작이 EOF를 넘으면 빈 텍스트입니다. 잘못된 범위, 0 또는 역순 범위는 `invalid_line_range` 오류입니다. 전체 파일은 기존 1 MiB 이하의 일반 UTF-8 파일 조건을 충족해야 합니다.
 
 검색은 대소문자를 구분하며 정규식이 아닌 문자열과 비교합니다. 결과에는 저장소
 상대 경로와 1부터 시작하는 줄 번호, 해당 줄의 내용이 들어갑니다. `truncated`가

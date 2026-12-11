@@ -13,8 +13,8 @@ pub use finish::{
 };
 pub use github::{GitHubRead, GitHubRepository, GitHubTarget};
 pub use inspection::{
-    AcceptedDecision, Inspected, InspectionMode, ProjectRead, SearchMatch, SearchResults,
-    SnapshotReadError,
+    AcceptedDecision, Inspected, InspectionMode, LineRange, ProjectRead, ReadLines, SearchMatch,
+    SearchResults, SnapshotReadError,
 };
 use std::path::{Path, PathBuf};
 pub use verification::{TaskSnapshotRead, Verification, UNCHANGED_TEXT_CHECK};

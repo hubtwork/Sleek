@@ -2551,3 +2551,77 @@ fn finish_refuses_bytes_that_git_would_normalize_before_approval() {
     assert_eq!(fs::read(&index).unwrap(), saved_index);
     assert_eq!(fs::read(edited).unwrap(), b"approved content\r\n");
 }
+
+#[test]
+fn ranged_read_preserves_snapshot_bytes_and_reports_extent() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fixture_git(&source, &["config", "core.autocrlf", "false"]);
+    fs::write(source.join(".gitattributes"), "* -text\n").unwrap();
+    fs::write(source.join("tracked.txt"), "first\r\nλ\r\nlast").unwrap();
+    fs::write(source.join("empty"), "").unwrap();
+    fs::write(source.join("lf"), "one\n").unwrap();
+    fs::write(source.join("large"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
+    fixture_git(&source, &["add", "."]);
+    fixture_git(&source, &["commit", "-m", "range fixture"]);
+    let pin = fixture_git(&source, &["rev-parse", "HEAD"]);
+    register_fixture(&fixture, &source);
+    assert_eq!(
+        json_success(fixture.run(&["project", "inspect", "demo", "--json"]))["commit"],
+        pin
+    );
+    fs::write(source.join("tracked.txt"), "dirty").unwrap();
+    let read = |commit: &str, path: &str, range: &str| {
+        fixture.run(&[
+            "project", "read", "demo", commit, path, "--lines", range, "--json",
+        ])
+    };
+    for (path, range, actual, before, eof, text) in [
+        (
+            "tracked.txt",
+            "2-2",
+            serde_json::json!({"start":2,"end":2}),
+            true,
+            false,
+            "λ\r\n",
+        ),
+        (
+            "tracked.txt",
+            "2-99",
+            serde_json::json!({"start":2,"end":3}),
+            true,
+            true,
+            "λ\r\nlast",
+        ),
+        ("lf", "2-2", serde_json::Value::Null, true, true, ""),
+        ("empty", "1-1", serde_json::Value::Null, false, true, ""),
+    ] {
+        let result = json_success(read(&pin, path, range));
+        assert_eq!(result["project"], "demo");
+        assert_eq!(result["commit"], pin);
+        assert_eq!(result["path"], path);
+        assert_eq!(result["actual"], actual);
+        assert_eq!(result["has_before"], before);
+        assert_eq!(result["eof"], eof);
+        assert_eq!(result["text"], text);
+        let (start, end) = range.split_once('-').unwrap();
+        assert_eq!(
+            result["requested"],
+            serde_json::json!({"start":start.parse::<usize>().unwrap(),"end":end.parse::<usize>().unwrap()})
+        );
+    }
+    let absent_pin = "0".repeat(40);
+    for (commit, path, range, code) in [
+        (pin.as_str(), "tracked.txt", "2-1", "invalid_line_range"),
+        (&pin, "tracked.txt", "0-1", "invalid_line_range"),
+        (&pin, "tracked.txt", "1-", "invalid_line_range"),
+        (&pin, "large", "1-1", "document_unavailable"),
+        (&pin, "../tracked.txt", "1-1", "workspace_request_failed"),
+        (&absent_pin, "tracked.txt", "1-1", "snapshot_unavailable"),
+    ] {
+        let output = read(commit, path, range);
+        assert!(!output.status.success());
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(value["error"]["code"], code);
+    }
+}
