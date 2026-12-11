@@ -18,6 +18,28 @@ pub struct AcceptedDecision {
     pub text: String,
 }
 
+/// Inclusive, one-based source coordinates.
+pub struct LineRange {
+    start: usize,
+    end: usize,
+}
+
+impl LineRange {
+    pub fn new(start: usize, end: usize) -> Result<Self, &'static str> {
+        if start == 0 || end < start {
+            return Err("line range requires 1 <= START <= END");
+        }
+        Ok(Self { start, end })
+    }
+}
+
+pub struct ReadLines {
+    pub text: String,
+    pub actual: Option<(usize, usize)>,
+    pub has_before: bool,
+    pub eof: bool,
+}
+
 pub struct SearchMatch {
     pub path: String,
     pub line: usize,
@@ -87,11 +109,44 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
     }
 
     pub fn read(&self, project: &Id, commit: &str, path: &str) -> Result<String, String> {
+        self.read_snapshot(project, commit, path)
+            .map_err(String::from)
+    }
+
+    fn read_snapshot(
+        &self,
+        project: &Id,
+        commit: &str,
+        path: &str,
+    ) -> Result<String, SnapshotReadError> {
         check_commit(commit)?;
         check_path(path)?;
-        self.git
-            .read(&self.registered(project)?, commit, path)
-            .map_err(String::from)
+        self.git.read(&self.registered(project)?, commit, path)
+    }
+
+    pub fn read_lines(
+        &self,
+        project: &Id,
+        commit: &str,
+        path: &str,
+        range: LineRange,
+    ) -> Result<ReadLines, SnapshotReadError> {
+        let body = self.read_snapshot(project, commit, path)?;
+        let mut lines = body.split_inclusive('\n').enumerate().peekable();
+        let mut text = String::new();
+        let mut last = None;
+        for (index, line) in lines.by_ref().take(range.end) {
+            if index + 1 >= range.start {
+                text.push_str(line);
+                last = Some(index + 1);
+            }
+        }
+        Ok(ReadLines {
+            actual: last.map(|end| (range.start, end)),
+            text,
+            has_before: range.start > 1 && !body.is_empty(),
+            eof: lines.peek().is_none(),
+        })
     }
 
     pub fn accepted_decision(

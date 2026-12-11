@@ -3,14 +3,15 @@ use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
 use sleek_adapters::GhRepository;
 use sleek_core::observability::{Operation, Outcome};
 use sleek_core::workspace::{
-    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, InspectionMode, Project,
-    SnapshotReadError, Source, Title, Workspace,
+    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, InspectionMode,
+    LineRange, Project, SnapshotReadError, Source, Title, Workspace,
 };
 use std::path::Path;
 
 const SKILL: &str = include_str!("../skills/workspace/SKILL.md");
 
 struct RequestError {
+    code: &'static str,
     message: String,
     close_blocker: Option<CloseBlocker>,
     next: Option<&'static str>,
@@ -19,6 +20,7 @@ struct RequestError {
 impl From<String> for RequestError {
     fn from(message: String) -> Self {
         Self {
+            code: "workspace_request_failed",
             message,
             close_blocker: None,
             next: None,
@@ -35,6 +37,7 @@ impl From<&str> for RequestError {
 impl From<CloseError> for RequestError {
     fn from(error: CloseError) -> Self {
         Self {
+            code: "workspace_request_failed",
             close_blocker: error.blocker(),
             next: None,
             message: error.into_message(),
@@ -50,6 +53,7 @@ impl From<SnapshotReadError> for RequestError {
             SnapshotReadError::Other(_) => None,
         };
         Self {
+            code: "workspace_request_failed",
             message: error.into(),
             close_blocker: None,
             next,
@@ -86,7 +90,7 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             }
         }
         Err(error) if json_output => {
-            let mut body = json!({"code": "workspace_request_failed", "message": error.message});
+            let mut body = json!({"code": error.code, "message": error.message});
             if let Some(blocker) = error.close_blocker {
                 body["decision"] = json!(match blocker {
                     CloseBlocker::UnsharedCommits => "approval_required",
@@ -245,6 +249,58 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             Ok((
                 json!({"project":project, "commit":commit, "path":path, "text":text}),
                 display_text(&text, true),
+            ))
+        }
+        ("project", [action, project, commit, path, flags @ ..]) if action == "read" => {
+            let invalid = || RequestError {
+                code: "invalid_line_range",
+                ..RequestError::from("use --lines START-END with positive inclusive decimal bounds")
+            };
+            let [flag, value] = flags else {
+                return Err(invalid());
+            };
+            if flag != "--lines" {
+                return Err(invalid());
+            }
+            let (start, end) = value.split_once('-').ok_or_else(invalid)?;
+            let number = |s: &str| {
+                if !s.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(invalid());
+                }
+                s.parse::<usize>().map_err(|_| invalid())
+            };
+            let (start, end) = (number(start)?, number(end)?);
+            let range = LineRange::new(start, end).map_err(|_| invalid())?;
+            let result = service
+                .read_lines(&Id::parse(project)?, commit, path, range)
+                .map_err(|err| {
+                    let code = match &err {
+                        SnapshotReadError::SnapshotUnavailable(_) => "snapshot_unavailable",
+                        SnapshotReadError::DocumentUnavailable(_) => "document_unavailable",
+                        SnapshotReadError::Other(_) => "workspace_request_failed",
+                    };
+                    RequestError {
+                        code,
+                        ..RequestError::from(String::from(err))
+                    }
+                })?;
+            let extent = result
+                .actual
+                .map(|(first, last)| json!({"start":first, "end":last}));
+            let label = result
+                .actual
+                .map_or_else(|| "empty".into(), |(a, b)| format!("{a}-{b}"));
+            let human = format!(
+                "{project} {commit} {} lines {label} (requested {start}-{end}, EOF {})\n{}",
+                display_text(path, false),
+                result.eof,
+                display_text(&result.text, true)
+            );
+            Ok((
+                json!({"project":project,"commit":commit,"path":path,"text":result.text,
+                "requested":{"start":start,"end":end},"actual":extent,"has_before":result.has_before,
+                "eof":result.eof}),
+                human,
             ))
         }
         ("project", [action, project, commit, literal, flags @ ..]) if action == "search" => {
