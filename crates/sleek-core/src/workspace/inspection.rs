@@ -100,6 +100,7 @@ pub trait ProjectRead {
         commit: &str,
         literal: &str,
         limit: usize,
+        scope: Option<&str>,
     ) -> Result<SearchResults, String>;
 }
 
@@ -198,6 +199,7 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
         commit: &str,
         literal: &str,
         limit: usize,
+        scope: Option<&str>,
     ) -> Result<SearchResults, String> {
         check_commit(commit)?;
         if literal.is_empty()
@@ -209,8 +211,11 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
         if !(1..=100).contains(&limit) {
             return Err("search limit must be 1–100".into());
         }
+        if let Some(path) = scope {
+            check_path(path)?;
+        }
         self.git
-            .search(&self.registered(project)?, commit, literal, limit)
+            .search(&self.registered(project)?, commit, literal, limit, scope)
     }
 }
 

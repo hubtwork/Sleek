@@ -304,14 +304,31 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             ))
         }
         ("project", [action, project, commit, literal, flags @ ..]) if action == "search" => {
-            let limit = match flags {
-                [] => 30,
-                [flag, limit] if flag == "--limit" => {
-                    limit.parse().map_err(|_| "search limit must be 1–100")?
+            let mut limit = None;
+            let mut scope = None;
+            for pair in flags.chunks(2) {
+                match pair {
+                    [flag, value] if flag == "--limit" && limit.is_none() => {
+                        limit = Some(value.parse().map_err(|_| "search limit must be 1–100")?);
+                    }
+                    [flag, value] if flag == "--path" && scope.is_none() => {
+                        scope = Some(value.as_str())
+                    }
+                    _ => {
+                        return Err(
+                            "use project search PROJECT COMMIT LITERAL [--limit N] [--path PATH]"
+                                .into(),
+                        )
+                    }
                 }
-                _ => return Err("use project search PROJECT COMMIT LITERAL [--limit N]".into()),
-            };
-            let results = service.search(&Id::parse(project)?, commit, literal, limit)?;
+            }
+            let results = service.search(
+                &Id::parse(project)?,
+                commit,
+                literal,
+                limit.unwrap_or(30),
+                scope,
+            )?;
             let matches = results
                 .matches
                 .iter()
@@ -340,10 +357,11 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             if results.truncated {
                 human.push_str("\n(output truncated)");
             }
-            Ok((
-                json!({"project":project, "commit":commit, "matches":matches, "truncated":results.truncated}),
-                human,
-            ))
+            let mut response = json!({"project":project, "commit":commit, "matches":matches, "truncated":results.truncated});
+            if let Some(path) = scope {
+                response["scope"] = json!(path);
+            }
+            Ok((response, human))
         }
         ("project", [action, project]) if action == "github" => {
             let (target, metadata) = service.github(&Id::parse(project)?, &GhRepository)?;
