@@ -34,22 +34,49 @@ sleek project decision pilot "$PIN" status --json
 
 The first result identified handbook line 3. Reading the handbook exposed both the rule and the proposed spelling. Decision lookup returned the tracked ref, the adopted document and the word `ready`. The final lookup returned `confirm_decision` because the fixture contains no decision ref named `status`, even though the rule and evidence mention that name. The example evidence remains pending. Reading these bytes demonstrates CLI retrieval only; the CLI does not interpret handle prefixes or verify a run.
 
-## From work to the next session
+## A record a maintainer could review
 
-A useful observation first belongs to the person doing the work. With their direction, a native agent or a person selects a short fact, its intended scope, a stable source handle and the source revision. Leave private details out before writing. A personal preference stays in a private local note. A project candidate goes in a local review inbox outside the checkout. The fixture models that inbox with one directory per registered project and a file per source event. The project and source event together identify a retry. Identical bytes can be acknowledged twice; changed bytes for the same key require review. A reused project display name or changed source binding also requires reconfirmation before reuse.
+For this pilot a **personal note** belongs to its author and stays private. A **project fact** describes an observation at a cited revision. A maintainer may review it into an ordinary project document. An **adopted decision** states what the project chose. Only the project-owned decision ref selects the adopted document for Sleek lookup. A factual observation can support several decisions without itself becoming a rule.
 
-For example, a synthetic work item says the worker should print `ready`. Capture only the proposed fact and the baseline where it arose. A project maintainer checks the source, applicability, competing proposals and current baseline. If satisfied, the maintainer explicitly adopts it in ordinary Git review, recording the fact and provenance in the project document and selecting it with the existing decision ref. Capture alone never edits either file. A later session resolves the registered project and reads the ref, path and bytes at the inspected pin. A fresh inspection answers a question about the current baseline. An explicit historical handoff keeps its original pin.
+Here is one possible canonical representation for a single project’s pilot. A native skill could emit these fields as plain JSON after the user opts in. The example describes a candidate to retain the definition in the tracked handbook. The schema and storage location remain open for review.
 
-A reviewer can discard a candidate locally. For a conflicting candidate, preserve the adopted answer until the project owner resolves the conflict. Retraction of an adopted decision is a reviewed Git change removing or replacing the ref and recording the reason. A fresh lookup then follows the new state; an older reachable pin still describes the earlier state. These are proposed operating rules. The fixture supplies the reviewer’s explicit action and prelabels a sensitive input. It does not test human judgment, redaction quality or concurrent inbox writers.
+```json
+{
+  "id": "release-readiness-definition",
+  "namespace": "project:pilot",
+  "owner": "fixture release maintainers",
+  "kind": "fact",
+  "state": "candidate",
+  "statement": "Ready means the worker can accept a job.",
+  "source": {
+    "repository": "pilot",
+    "commit": "8877e56b0dcb5c0d24c84ae45d5741fe7f513c29",
+    "path": "docs/handbook.md",
+    "handle": "term:ready"
+  },
+  "supersedes": null
+}
+```
 
-| Approach | Role in this pilot | Evidence needed before expansion |
-| --- | --- | --- |
-| Manual capture or an explicitly invoked native skill | The user selects the fact and its scope. The project maintainer separately reviews adoption. | Can a second session recover the source and distinguish a proposal from an adopted rule? |
-| Opt-in event or hook | A future trigger could invite review. Automatic capture risks retaining unrelated content and replaying an event. | Demonstrate missed useful facts with manual capture, consent, and bounded payloads before adding a trigger. |
-| Deterministic validation | Compare retry bytes, project binding, source pin, and adopted document bytes with ordinary files and Git. | Validation establishes identity and freshness; reviewers decide authority and whether a fact is worth retaining. |
+The pair `namespace` and `id` identifies the record across revisions. Bind `pilot` to its registered Git source when resolving it. The source pin identifies the observed material; Git supplies the separate commit that records adoption. For a correction to the same record, preserve its ID and cite the prior ID and revision in `supersedes`. A reviewer records their identity and rationale in the reviewed Git change. Owners may choose another local representation. Sleek currently reads the document as text.
 
-Compared with this PR’s original base, develop at `113fb161ea91ccfec37ec339ac4e4958b6108694` adds scoped literal search and line-range reads. They narrow reads after adoption. The capture and promotion steps above are fixture actions, with no installed collector or product inbox.
+**Capture.** With explicit opt-in, a native agent may automatically propose a selected nonsensitive fact in an ordinary private file outside the checkout. Omit raw turns, credentials and unrelated personal details. The candidate stays local until the project maintainer deliberately selects what to share. Personal preferences stay in the author’s namespace. Replaying identical bytes for the same project, source and ID should have no effect. Changed bytes or a changed source binding require fresh review.
 
-## Smallest owner decision
+**Promotion.** Read the original pin and compare the cited source at the intended current baseline. If they conflict, preserve the existing project answer and take the discrepancy to the owner. On explicit approval, the maintainer commits the reviewed fact and provenance to a project document. A decision additionally requires a deliberately selected decision ref. An opted-in capture or a prepared diff grants neither authority. Discard unwanted candidates locally.
 
-Approve a manual pilot on one explicitly selected, nonsensitive fact. Use the existing workspace skill and plain local files. A second session must cite the source revision and adopted document; before promotion it must report unresolved authority. Stop if the scope is ambiguous or the source changed during review. The synthetic CLI integration case `synthetic_candidate_replay_and_review` exercises the file and Git steps. Native session behavior remains a separate experiment.
+**Later lookup and retraction.** A later session inspects the registered project, reads the relevant source at that pin and reports its path. For a decision it resolves the ref. To retract, the owner records a reviewed change with the reason and removes or replaces the ref. A new inspection must then resolve the new choice or report unresolved authority. An explicitly requested older reachable pin still yields the historical answer. This retraction sequence is a proposed replay, not a measured result here.
+
+## Fit with existing Sleek files
+
+| Existing mechanism | What to reuse |
+| --- | --- |
+| Registered project and pinned Git snapshot | Resolve project identity before saving or looking up a fact. Current develop supports scoped search and line-range reads. |
+| Project documents and single-path decision refs | Keep terminology, facts and rationale in team-owned documents. Use the existing ref for adoption of a decision. |
+| Local feedback inbox and preview | Reuse the distinction between a review handle and approval. The inbox stores category and time; sending fact text to that inbox would change its privacy contract. See [feedback](../feedback.md). |
+| Native project instructions and workspace skill | Prefer a manual note or explicitly invoked skill for the pilot. An opt-in hook might later invite review if manual capture misses useful facts. Deterministic checks can compare pins and bytes. Neither mechanism can establish human approval. |
+
+## Evidence and owner decision
+
+The [disposable replay](https://github.com/hubtwork/Sleek/actions/runs/48897720258/job/150380468074) supplied four synthetic inputs. Two identical inputs left one candidate, the same event ID in another project stayed separate, and the prelabelled private input was skipped. Those three observations describe the fixture’s file operations. The product result was narrower: Sleek returned `confirm_decision` before a maintainer fixture committed the ref, then returned the expected commit, ref, path and bytes. The pre-adoption pin still failed after refresh. The existing decision-ref CLI test also covers a competing proposal and an uncommitted ref edit. It keeps the adopted selection at both tested pins. Neither run tested native extraction, redaction quality or human judgment.
+
+**Decision for Alen:** approve one manually initiated pilot on a nonsensitive fact. Record the candidate locally, review the source, and have a fresh session cite the adopted project document and its pin. If the source conflicts, success means the session asks the owner and preserves the existing decision. Use the result to decide whether capture guidance earns a place in the workspace skill.
