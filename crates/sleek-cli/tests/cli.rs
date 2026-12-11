@@ -2551,3 +2551,59 @@ fn finish_refuses_bytes_that_git_would_normalize_before_approval() {
     assert_eq!(fs::read(&index).unwrap(), saved_index);
     assert_eq!(fs::read(edited).unwrap(), b"approved content\r\n");
 }
+
+#[test]
+fn synthetic_candidate_replay_and_review() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    register_fixture(&fixture, &source);
+    let inspect = || json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    let initial = inspect()["commit"].as_str().unwrap().to_owned();
+    let fact = format!("Print ready. Source: work-1 at {initial}.\n");
+    let inbox = fixture.0.join("private-inbox");
+    for project in ["demo", "peer"] {
+        fs::create_dir_all(inbox.join(project)).unwrap();
+    }
+    for (project, event, selected, bytes) in [
+        ("demo", "work-1", true, fact.as_str()),
+        ("demo", "work-1", true, fact.as_str()),
+        ("peer", "work-1", true, "Different project fact"),
+        ("demo", "private", false, "Synthetic private marker"),
+    ] {
+        if selected {
+            let path = inbox.join(project).join(event);
+            if path.exists() {
+                assert_eq!(text_at(&path), bytes);
+            } else {
+                fs::write(path, bytes).unwrap();
+            }
+        }
+    }
+    let candidate = inbox.join("demo/work-1");
+    assert_eq!(fs::read_dir(inbox.join("demo")).unwrap().count(), 1);
+    assert!(!inbox.join("demo/private").exists());
+    assert_eq!(text_at(&candidate), fact);
+    assert_eq!(text_at(&inbox.join("peer/work-1")), "Different project fact");
+    assert!(fixture_git(&source, &["status", "--porcelain"]).is_empty());
+    let decision =
+        |pin: &str| fixture.run(&["project", "decision", "demo", pin, "output", "--json"]);
+    let unresolved = decision(&initial);
+    assert!(!unresolved.status.success());
+    let err: serde_json::Value = serde_json::from_slice(&unresolved.stdout).unwrap();
+    assert_eq!(err["error"]["next"], "confirm_decision");
+
+    fs::create_dir_all(source.join(".sleek/decisions")).unwrap();
+    fs::copy(candidate, source.join("output.md")).unwrap();
+    let anchor = ".sleek/decisions/output.ref";
+    fs::write(source.join(anchor), "output.md\n").unwrap();
+    fixture_git(&source, &["add", "output.md", anchor]);
+    fixture_git(&source, &["commit", "-m", "Fixture maintainer adopts work-1"]);
+    let adopted = inspect()["commit"].as_str().unwrap().to_owned();
+    assert_ne!(initial, adopted);
+    let answer = json_success(decision(&adopted));
+    assert_eq!(answer["commit"], adopted);
+    assert_eq!(answer["anchor"], anchor);
+    assert_eq!(answer["path"], "output.md");
+    assert_eq!(answer["text"], fact);
+    assert!(!decision(&initial).status.success());
+}
