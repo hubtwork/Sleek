@@ -34,6 +34,22 @@ sleek project decision pilot "$PIN" status --json
 
 The first result identified handbook line 3. Reading the handbook exposed both the rule and the proposed spelling. Decision lookup returned the tracked ref, the adopted document and the word `ready`. The final lookup returned `confirm_decision` because the fixture contains no decision ref named `status`, even though the rule and evidence mention that name. The example evidence remains pending. Reading these bytes demonstrates CLI retrieval only; the CLI does not interpret handle prefixes or verify a run.
 
-## One follow-up PR if approved
+## From work to the next session
 
-Add one worked lookup and handoff to the existing workspace skill using the existing commands. Keep the scope to guidance. Replay with an explicitly selected project and pin, an adopted output, a competing proposal and a missing evidence record. Pass if a fresh native session cites the correct term path and line, resolves the adopted document through its ref and reports the evidence gap. Remove the ref in a second fixture revision: pass only if the session reports unresolved authority. Record the exact pins and handoffs. If the current skill already passes both controls, drop the change. Architecture, policy activation and further retrieval features require separate decisions.
+A useful observation first belongs to the person doing the work. With their direction, a native agent or a person selects a short fact, its intended scope, a stable source handle and the source revision. Leave private details out before writing. A personal preference stays in a private local note. A project candidate goes in a local review inbox outside the checkout. The fixture models that inbox with one directory per registered project and a file per source event. The project and source event together identify a retry. Identical bytes can be acknowledged twice; changed bytes for the same key require review. A reused project display name or changed source binding also requires reconfirmation before reuse.
+
+For example, a synthetic work item says the worker should print `ready`. Capture only the proposed fact and the baseline where it arose. A project maintainer checks the source, applicability, competing proposals and current baseline. If satisfied, the maintainer explicitly adopts it in ordinary Git review, recording the fact and provenance in the project document and selecting it with the existing decision ref. Capture alone never edits either file. A later session resolves the registered project and reads the ref, path and bytes at the inspected pin. A fresh inspection answers a question about the current baseline. An explicit historical handoff keeps its original pin.
+
+A reviewer can discard a candidate locally. For a conflicting candidate, preserve the adopted answer until the project owner resolves the conflict. Retraction of an adopted decision is a reviewed Git change removing or replacing the ref and recording the reason. A fresh lookup then follows the new state; an older reachable pin still describes the earlier state. These are proposed operating rules. The fixture supplies the reviewer’s explicit action and prelabels a sensitive input. It does not test human judgment, redaction quality or concurrent inbox writers.
+
+| Approach | Role in this pilot | Evidence needed before expansion |
+| --- | --- | --- |
+| Manual capture or an explicitly invoked native skill | The user selects the fact and its scope. The project maintainer separately reviews adoption. | Can a second session recover the source and distinguish a proposal from an adopted rule? |
+| Opt-in event or hook | A future trigger could invite review. Automatic capture risks retaining unrelated content and replaying an event. | Demonstrate missed useful facts with manual capture, consent, and bounded payloads before adding a trigger. |
+| Deterministic validation | Compare retry bytes, project binding, source pin, and adopted document bytes with ordinary files and Git. | Validation establishes identity and freshness; reviewers decide authority and whether a fact is worth retaining. |
+
+Compared with this PR’s original base, develop at `113fb161ea91ccfec37ec339ac4e4958b6108694` adds scoped literal search and line-range reads. They narrow reads after adoption. The capture and promotion steps above are fixture actions, with no installed collector or product inbox.
+
+## Smallest owner decision
+
+Approve a manual pilot on one explicitly selected, nonsensitive fact. Use the existing workspace skill and plain local files. A second session must cite the source revision and adopted document; before promotion it must report unresolved authority. Stop if the scope is ambiguous or the source changed during review. The synthetic CLI integration case `synthetic_candidate_replay_and_review` exercises the file and Git steps. Native session behavior remains a separate experiment.
