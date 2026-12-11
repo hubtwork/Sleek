@@ -1,0 +1,14 @@
+registered demo
+true
+true
+{"commit":"7520b2bb00b1d208cd625f31bf6157f93c5c0437","path":"docs/candidate.md","project":"demo","text":"pending alternative: hold\n"}
+true
+{"anchor":".sleek/decisions/output.ref","commit":"3ad95094ae1dcfca3f76a9a05b1f5696c941f913","decision":"output","path":"docs/first.md","project":"demo","text":"ready\n"}
+{"error":{"code":"workspace_request_failed","message":"cannot resolve accepted decision at .sleek/decisions/output.ref: path is not a regular tracked file at the pinned commit","next":"confirm_decision"}}
+{"anchor":".sleek/decisions/output.ref","commit":"89c6aefa226dd6574215e3e16db6c172604c9564","decision":"output","path":"docs/replacement.md","project":"demo","text":"available\n"}
+true
+true
+true
+{"commit":"3ad95094ae1dcfca3f76a9a05b1f5696c941f913","path":"docs/source.md","project":"demo","text":"one\n"}
+{"commit":"7520b2bb00b1d208cd625f31bf6157f93c5c0437","path":"docs/source.md","project":"demo","text":"two\n"}
+A=3ad95094ae1dcfca3f76a9a05b1f5696c941f913 B=7520b2bb00b1d208cd625f31bf6157f93c5c0437 C=89c6aefa226dd6574215e3e16db6c172604c9564
