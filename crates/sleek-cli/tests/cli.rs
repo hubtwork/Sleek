@@ -2625,3 +2625,72 @@ fn ranged_read_preserves_snapshot_bytes_and_reports_extent() {
         assert_eq!(value["error"]["code"], code);
     }
 }
+
+#[test]
+fn scoped_search_filters_the_pinned_tree_before_the_limit() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    for path in [
+        "active-archive/first",
+        "active/子[1]",
+        "active/子1",
+        "active/nested/last",
+    ] {
+        let file = source.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "marker\n").unwrap();
+    }
+    fixture_git(&source, &["add", "."]);
+    fixture_git(&source, &["commit", "-m", "search scope fixture"]);
+    let pin = fixture_git(&source, &["rev-parse", "HEAD"]);
+    register_fixture(&fixture, &source);
+    assert_eq!(
+        json_success(fixture.run(&["project", "inspect", "demo", "--json"]))["commit"],
+        pin
+    );
+    fs::write(source.join("active/子[1]"), "dirty\n").unwrap();
+    fs::write(source.join("active/untracked"), "marker\n").unwrap();
+    let search = |commit: &str, term: &str, scope: &str, limit: &str| {
+        fixture.run(&[
+            "project", "search", "demo", commit, term, "--path", scope, "--limit", limit, "--json",
+        ])
+    };
+    let directory = json_success(search(&pin, "marker", "active", "3"));
+    assert_eq!(directory["commit"], pin);
+    assert_eq!(directory["scope"], "active");
+    let rows = directory["matches"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(rows
+        .iter()
+        .all(|row| row["path"].as_str().unwrap().starts_with("active/")));
+    assert_eq!(directory["truncated"], false);
+    let limited = json_success(search(&pin, "marker", "active", "2"));
+    assert_eq!(limited["matches"].as_array().unwrap(), &rows[..2]);
+    assert_eq!(limited["truncated"], true);
+    let exact = json_success(search(&pin, "marker", "active/子[1]", "1"));
+    assert_eq!(
+        exact["matches"],
+        serde_json::json!([{"path":"active/子[1]","line":1,"text":"marker"}])
+    );
+    assert_eq!(exact["truncated"], false);
+    let zero = json_success(search(&pin, "dirty", "active/子[1]", "1"));
+    assert_eq!(zero["matches"], serde_json::json!([]));
+    assert_eq!(zero["truncated"], false);
+    for (commit, scope, message) in [
+        (pin.as_str(), "active/untracked", "does not exist"),
+        (&pin, "active/*", "does not exist"),
+        (&pin, "../active", "path"),
+        (&"0".repeat(40), "active", "not reachable"),
+    ] {
+        let out = search(commit, "marker", scope, "1");
+        assert!(!out.status.success());
+        let error: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert!(
+            error["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(message),
+            "{error}"
+        );
+    }
+}

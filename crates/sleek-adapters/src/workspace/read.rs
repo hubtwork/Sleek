@@ -50,9 +50,15 @@ impl ProjectRead for GitWorktrees {
         commit: &str,
         literal: &str,
         limit: usize,
+        scope: Option<&str>,
     ) -> Result<SearchResults, String> {
         let repo = checked_snapshot(&self.home, project, commit)?;
-        let mut child = local(&repo)
+        let mut command = local(&repo);
+        if let Some(path) = scope {
+            check_search_scope(&repo, commit, path)?;
+            command.arg("--literal-pathspecs");
+        }
+        let mut child = command
             .args([
                 "grep",
                 "--no-color",
@@ -70,6 +76,7 @@ impl ProjectRead for GitWorktrees {
                 commit,
                 "--",
             ])
+            .args(scope)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -94,6 +101,20 @@ impl ProjectRead for GitWorktrees {
     }
 }
 
+fn check_search_scope(repo: &Path, commit: &str, path: &str) -> Result<(), String> {
+    let entry = tree_entry(repo, commit, path)?;
+    if entry.is_empty() {
+        return Err("search scope does not exist at the pinned commit".into());
+    }
+    let header = entry_header(&entry, path).unwrap_or_default();
+    if !header.starts_with("040000 tree ") && regular_blob(header).is_none() {
+        return Err(
+            "search scope must be a tracked regular file or directory at the pinned commit".into(),
+        );
+    }
+    Ok(())
+}
+
 impl TaskSnapshotRead for GitWorktrees {
     fn read_task_tip(
         &self,
@@ -116,19 +137,14 @@ pub(super) fn read_blob(
     commit: &str,
     path: &str,
 ) -> Result<String, SnapshotReadError> {
-    let entry = capture(
-        local(repo).arg("--literal-pathspecs").args([
-            "ls-tree",
-            "--full-tree",
-            "-z",
-            commit,
-            "--",
-            path,
-        ]),
-        "find the file in the pinned snapshot",
-        MAX_PATH_BYTES + 100,
-    )?;
-    let blob = regular_blob(&entry, path).map_err(SnapshotReadError::DocumentUnavailable)?;
+    let entry = tree_entry(repo, commit, path)?;
+    let blob = entry_header(&entry, path)
+        .and_then(regular_blob)
+        .ok_or_else(|| {
+            SnapshotReadError::DocumentUnavailable(
+                "path is not a regular tracked file at the pinned commit".into(),
+            )
+        })?;
     let bytes = capture(
         local(repo).args(["cat-file", "-s", blob]),
         "check Git blob size",
@@ -223,23 +239,35 @@ fn snapshot_repo(home: &Path, project: &Project) -> Result<Option<PathBuf>, Stri
     Ok(existing_dir(&repo)?.then_some(repo))
 }
 
-fn regular_blob<'a>(entry: &'a [u8], path: &str) -> Result<&'a str, String> {
-    let absent = "path is not a regular tracked file at the pinned commit";
-    let Some(entry) = entry.strip_suffix(&[0]) else {
-        return Err(absent.into());
-    };
-    let header_end = entry.iter().position(|b| *b == b'\t').ok_or(absent)?;
-    let (header, name) = entry.split_at(header_end);
-    if &name[1..] != path.as_bytes() {
-        return Err(absent.into());
+fn tree_entry(repo: &Path, commit: &str, path: &str) -> Result<Vec<u8>, String> {
+    capture(
+        local(repo).arg("--literal-pathspecs").args([
+            "ls-tree",
+            "--full-tree",
+            "-z",
+            commit,
+            "--",
+            path,
+        ]),
+        "find the file in the pinned snapshot",
+        MAX_PATH_BYTES + 100,
+    )
+}
+
+fn entry_header<'a>(entry: &'a [u8], path: &str) -> Option<&'a str> {
+    let mut fields = entry.strip_suffix(&[0])?.splitn(2, |b| *b == b'\t');
+    let header = fields.next()?;
+    if fields.next()? != path.as_bytes() {
+        return None;
     }
-    let header = std::str::from_utf8(header).map_err(|_| absent)?;
-    let blob = header
+    std::str::from_utf8(header).ok()
+}
+
+fn regular_blob(header: &str) -> Option<&str> {
+    header
         .strip_prefix("100644 blob ")
         .or_else(|| header.strip_prefix("100755 blob "))
         .filter(|v| full_hash(v))
-        .ok_or(absent)?;
-    Ok(blob)
 }
 
 fn local(repo: &Path) -> Command {

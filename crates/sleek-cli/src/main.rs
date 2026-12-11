@@ -29,7 +29,7 @@ Usage:
   sleek project inspect <project-id> [--refresh] [--json]
   sleek project decision <project-id> <commit> <decision-id> [--json]
   sleek project read <project-id> <commit> <repo-relative-path> [--lines START-END] [--json]
-  sleek project search <project-id> <commit> <literal> [--limit N] [--json]
+  sleek project search <project-id> <commit> <literal> [--limit N] [--path PATH] [--json]
   sleek project github <project-id> [--json]
   Add optional --github-host <hostname> --github-repo <owner/repo> to project add.
   sleek workspace open <project-id> <task-id> [--expect-base <commit>] [--json]

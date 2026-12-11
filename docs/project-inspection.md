@@ -20,9 +20,12 @@ any directory and does not open a worktree.
 sleek project search demo "$COMMIT" 'map[key]' --limit 10 --json
 sleek project read demo "$COMMIT" 'src/example.rs' --json
 sleek project read demo "$COMMIT" 'src/example.rs' --lines 8-12 --json
+sleek project search demo "$COMMIT" 'map[key]' --path src --limit 10 --json
 ```
 
 Use `--lines START-END` for one-based inclusive lines. JSON preserves line endings and returns the requested interval, the actual interval (null when empty), `has_before` and `eof`. EOF clips the end. A start beyond EOF succeeds with empty text. Malformed, zero or reversed bounds fail with `invalid_line_range`. The entire regular UTF-8 blob must still qualify for the 1 MiB read limit.
+
+Use `--path PATH` to search one tracked regular file or a directory and its descendants. Supply the literal repository-relative path, including any brackets, without a trailing slash. A missing scope is an error. An existing scope with no hits succeeds. The match limit applies inside the scope; scoped JSON echoes the path as `scope`.
 
 Search is case-sensitive and literal, not a regular expression; results carry
 a repository-relative path, a one-based line number, and its text. A
