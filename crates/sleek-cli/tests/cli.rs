@@ -565,7 +565,10 @@ fn synthetic_candidate_replay_and_review() {
     assert_eq!(fs::read_dir(inbox.join("demo")).unwrap().count(), 1);
     assert!(!inbox.join("demo/private").exists());
     assert_eq!(text_at(&candidate), fact);
-    assert_eq!(text_at(&inbox.join("peer/work-1")), "Different project fact");
+    assert_eq!(
+        text_at(&inbox.join("peer/work-1")),
+        "Different project fact"
+    );
     assert!(fixture_git(&source, &["status", "--porcelain"]).is_empty());
     let decision =
         |pin: &str| fixture.run(&["project", "decision", "demo", pin, "output", "--json"]);
@@ -579,7 +582,10 @@ fn synthetic_candidate_replay_and_review() {
     let anchor = ".sleek/decisions/output.ref";
     fs::write(source.join(anchor), "output.md\n").unwrap();
     fixture_git(&source, &["add", "output.md", anchor]);
-    fixture_git(&source, &["commit", "-m", "Fixture maintainer adopts work-1"]);
+    fixture_git(
+        &source,
+        &["commit", "-m", "Fixture maintainer adopts work-1"],
+    );
     let adopted = inspect()["commit"].as_str().unwrap().to_owned();
     assert_ne!(initial, adopted);
     let answer = json_success(decision(&adopted));
