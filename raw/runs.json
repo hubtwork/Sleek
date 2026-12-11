@@ -1,0 +1,854 @@
+[
+  {
+    "repeat": 1,
+    "case": "small-default",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "route=amber",
+      "--json"
+    ],
+    "binary": "base",
+    "exit": 0,
+    "stdout_bytes": 152,
+    "stderr_bytes": 0,
+    "wall_ns": 29582542,
+    "stdout_sha256": "8dc23738e2f151d5915ff3e482dc8342c8138827ee117f1b768f5762d7e6c35d"
+  },
+  {
+    "repeat": 1,
+    "case": "manifest-default",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "\"review_key\"",
+      "--json"
+    ],
+    "binary": "base",
+    "exit": 0,
+    "stdout_bytes": 42777,
+    "stderr_bytes": 0,
+    "wall_ns": 30754084,
+    "stdout_sha256": "2af7913616f27aa5d071d95ef285719b0bac915d88b93ca0696d7d915a2c1566"
+  },
+  {
+    "repeat": 1,
+    "case": "manifest-scoped",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "\"review_key\"",
+      "--path",
+      "asset.json",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 42798,
+    "stderr_bytes": 0,
+    "wall_ns": 37980333,
+    "stdout_sha256": "b586cb68c870ecc6b9160e47b124f367080483310fda20d035aa5b375f8d5574"
+  },
+  {
+    "repeat": 1,
+    "case": "manifest-line",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "asset.json",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 42829,
+    "stderr_bytes": 0,
+    "wall_ns": 44539750,
+    "stdout_sha256": "977041ac606c3d74a34912deaf1c3c49d3b41b0a48f8c616ead7f749c8e3c4d2"
+  },
+  {
+    "repeat": 1,
+    "case": "plain-line",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "plain.txt",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 35624,
+    "stderr_bytes": 0,
+    "wall_ns": 42388542,
+    "stdout_sha256": "52863569f67c6c452d1fd7c031ab5aed2350095f4a5f98e98361396edd6f9a33"
+  },
+  {
+    "repeat": 1,
+    "case": "edge-at",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "EDGE1",
+      "--path",
+      "guard.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 65697,
+    "stderr_bytes": 0,
+    "wall_ns": 36697833,
+    "stdout_sha256": "0d6193783e6d50bb3abd4bdd3937e8941d2f0f8f8f092ffe68c3cfb09df398c0"
+  },
+  {
+    "repeat": 1,
+    "case": "edge-over",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "EDGE2",
+      "--path",
+      "guard.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 1,
+    "stdout_bytes": 112,
+    "stderr_bytes": 50,
+    "wall_ns": 35247125,
+    "stdout_sha256": "6b367eb39cb979a218e7a248a5390a2e3a93149a21d1baa91ef1e38e7af78aa1"
+  },
+  {
+    "repeat": 1,
+    "case": "edge-recover",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "guard.txt",
+      "--lines",
+      "2-2",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 65729,
+    "stderr_bytes": 0,
+    "wall_ns": 42940917,
+    "stdout_sha256": "c63bfbc59f5ec894838430a33584f20d5ca2963f1840f397271b81025e01eb0b"
+  },
+  {
+    "repeat": 1,
+    "case": "blob-search",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "short_marker",
+      "--path",
+      "big.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 169,
+    "stderr_bytes": 0,
+    "wall_ns": 34724167,
+    "stdout_sha256": "90487cc019f8809fee794ac03b8e06afc44bd9a97d5cd7330e0dafabc4d806ba"
+  },
+  {
+    "repeat": 1,
+    "case": "blob-reject",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "big.txt",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 1,
+    "stdout_bytes": 88,
+    "stderr_bytes": 50,
+    "wall_ns": 35091125,
+    "stdout_sha256": "360866099a63d2cb6043c1c4d5e6c9e9801d96cee52d679e8d37b8550b24aac7"
+  },
+  {
+    "repeat": 1,
+    "case": "window-a",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "1-10",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2786,
+    "stderr_bytes": 0,
+    "wall_ns": 40545500,
+    "stdout_sha256": "38b92d4a7c0a186373f700fca13384f0848c88fde5377876e54416fb807e1586"
+  },
+  {
+    "repeat": 1,
+    "case": "window-b",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "6-15",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2785,
+    "stderr_bytes": 0,
+    "wall_ns": 40090042,
+    "stdout_sha256": "e0eb4f6b63b2697c669524027a4d3f49300b967a6ed8d1abb067bee49225b7a9"
+  },
+  {
+    "repeat": 1,
+    "case": "window-c",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "11-20",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2787,
+    "stderr_bytes": 0,
+    "wall_ns": 40305625,
+    "stdout_sha256": "a518251f723b246c10e1b0df6ca95ba2c0d5229459917d0111a05cb5335864ae"
+  },
+  {
+    "repeat": 1,
+    "case": "window-union",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "1-20",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 5376,
+    "stderr_bytes": 0,
+    "wall_ns": 40468042,
+    "stdout_sha256": "7728c4454292d9ecff193a636f4e0bc1a5e9587d409463a9701d7a11d8c157f4"
+  },
+  {
+    "repeat": 2,
+    "case": "small-default",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "route=amber",
+      "--json"
+    ],
+    "binary": "base",
+    "exit": 0,
+    "stdout_bytes": 152,
+    "stderr_bytes": 0,
+    "wall_ns": 29110958,
+    "stdout_sha256": "8dc23738e2f151d5915ff3e482dc8342c8138827ee117f1b768f5762d7e6c35d"
+  },
+  {
+    "repeat": 2,
+    "case": "manifest-default",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "\"review_key\"",
+      "--json"
+    ],
+    "binary": "base",
+    "exit": 0,
+    "stdout_bytes": 42777,
+    "stderr_bytes": 0,
+    "wall_ns": 31434250,
+    "stdout_sha256": "2af7913616f27aa5d071d95ef285719b0bac915d88b93ca0696d7d915a2c1566"
+  },
+  {
+    "repeat": 2,
+    "case": "manifest-scoped",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "\"review_key\"",
+      "--path",
+      "asset.json",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 42798,
+    "stderr_bytes": 0,
+    "wall_ns": 36621167,
+    "stdout_sha256": "b586cb68c870ecc6b9160e47b124f367080483310fda20d035aa5b375f8d5574"
+  },
+  {
+    "repeat": 2,
+    "case": "manifest-line",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "asset.json",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 42829,
+    "stderr_bytes": 0,
+    "wall_ns": 41538792,
+    "stdout_sha256": "977041ac606c3d74a34912deaf1c3c49d3b41b0a48f8c616ead7f749c8e3c4d2"
+  },
+  {
+    "repeat": 2,
+    "case": "plain-line",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "plain.txt",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 35624,
+    "stderr_bytes": 0,
+    "wall_ns": 42929583,
+    "stdout_sha256": "52863569f67c6c452d1fd7c031ab5aed2350095f4a5f98e98361396edd6f9a33"
+  },
+  {
+    "repeat": 2,
+    "case": "edge-at",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "EDGE1",
+      "--path",
+      "guard.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 65697,
+    "stderr_bytes": 0,
+    "wall_ns": 35713834,
+    "stdout_sha256": "0d6193783e6d50bb3abd4bdd3937e8941d2f0f8f8f092ffe68c3cfb09df398c0"
+  },
+  {
+    "repeat": 2,
+    "case": "edge-over",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "EDGE2",
+      "--path",
+      "guard.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 1,
+    "stdout_bytes": 112,
+    "stderr_bytes": 50,
+    "wall_ns": 34183292,
+    "stdout_sha256": "6b367eb39cb979a218e7a248a5390a2e3a93149a21d1baa91ef1e38e7af78aa1"
+  },
+  {
+    "repeat": 2,
+    "case": "edge-recover",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "guard.txt",
+      "--lines",
+      "2-2",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 65729,
+    "stderr_bytes": 0,
+    "wall_ns": 42223750,
+    "stdout_sha256": "c63bfbc59f5ec894838430a33584f20d5ca2963f1840f397271b81025e01eb0b"
+  },
+  {
+    "repeat": 2,
+    "case": "blob-search",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "short_marker",
+      "--path",
+      "big.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 169,
+    "stderr_bytes": 0,
+    "wall_ns": 36296708,
+    "stdout_sha256": "90487cc019f8809fee794ac03b8e06afc44bd9a97d5cd7330e0dafabc4d806ba"
+  },
+  {
+    "repeat": 2,
+    "case": "blob-reject",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "big.txt",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 1,
+    "stdout_bytes": 88,
+    "stderr_bytes": 50,
+    "wall_ns": 34125500,
+    "stdout_sha256": "360866099a63d2cb6043c1c4d5e6c9e9801d96cee52d679e8d37b8550b24aac7"
+  },
+  {
+    "repeat": 2,
+    "case": "window-a",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "1-10",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2786,
+    "stderr_bytes": 0,
+    "wall_ns": 39570458,
+    "stdout_sha256": "38b92d4a7c0a186373f700fca13384f0848c88fde5377876e54416fb807e1586"
+  },
+  {
+    "repeat": 2,
+    "case": "window-b",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "6-15",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2785,
+    "stderr_bytes": 0,
+    "wall_ns": 41429333,
+    "stdout_sha256": "e0eb4f6b63b2697c669524027a4d3f49300b967a6ed8d1abb067bee49225b7a9"
+  },
+  {
+    "repeat": 2,
+    "case": "window-c",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "11-20",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2787,
+    "stderr_bytes": 0,
+    "wall_ns": 40648917,
+    "stdout_sha256": "a518251f723b246c10e1b0df6ca95ba2c0d5229459917d0111a05cb5335864ae"
+  },
+  {
+    "repeat": 2,
+    "case": "window-union",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "1-20",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 5376,
+    "stderr_bytes": 0,
+    "wall_ns": 40024666,
+    "stdout_sha256": "7728c4454292d9ecff193a636f4e0bc1a5e9587d409463a9701d7a11d8c157f4"
+  },
+  {
+    "repeat": 3,
+    "case": "small-default",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "route=amber",
+      "--json"
+    ],
+    "binary": "base",
+    "exit": 0,
+    "stdout_bytes": 152,
+    "stderr_bytes": 0,
+    "wall_ns": 30057750,
+    "stdout_sha256": "8dc23738e2f151d5915ff3e482dc8342c8138827ee117f1b768f5762d7e6c35d"
+  },
+  {
+    "repeat": 3,
+    "case": "manifest-default",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "\"review_key\"",
+      "--json"
+    ],
+    "binary": "base",
+    "exit": 0,
+    "stdout_bytes": 42777,
+    "stderr_bytes": 0,
+    "wall_ns": 30075000,
+    "stdout_sha256": "2af7913616f27aa5d071d95ef285719b0bac915d88b93ca0696d7d915a2c1566"
+  },
+  {
+    "repeat": 3,
+    "case": "manifest-scoped",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "\"review_key\"",
+      "--path",
+      "asset.json",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 42798,
+    "stderr_bytes": 0,
+    "wall_ns": 36548291,
+    "stdout_sha256": "b586cb68c870ecc6b9160e47b124f367080483310fda20d035aa5b375f8d5574"
+  },
+  {
+    "repeat": 3,
+    "case": "manifest-line",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "asset.json",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 42829,
+    "stderr_bytes": 0,
+    "wall_ns": 42487083,
+    "stdout_sha256": "977041ac606c3d74a34912deaf1c3c49d3b41b0a48f8c616ead7f749c8e3c4d2"
+  },
+  {
+    "repeat": 3,
+    "case": "plain-line",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "plain.txt",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 35624,
+    "stderr_bytes": 0,
+    "wall_ns": 41107500,
+    "stdout_sha256": "52863569f67c6c452d1fd7c031ab5aed2350095f4a5f98e98361396edd6f9a33"
+  },
+  {
+    "repeat": 3,
+    "case": "edge-at",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "EDGE1",
+      "--path",
+      "guard.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 65697,
+    "stderr_bytes": 0,
+    "wall_ns": 36683542,
+    "stdout_sha256": "0d6193783e6d50bb3abd4bdd3937e8941d2f0f8f8f092ffe68c3cfb09df398c0"
+  },
+  {
+    "repeat": 3,
+    "case": "edge-over",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "EDGE2",
+      "--path",
+      "guard.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 1,
+    "stdout_bytes": 112,
+    "stderr_bytes": 50,
+    "wall_ns": 34244208,
+    "stdout_sha256": "6b367eb39cb979a218e7a248a5390a2e3a93149a21d1baa91ef1e38e7af78aa1"
+  },
+  {
+    "repeat": 3,
+    "case": "edge-recover",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "guard.txt",
+      "--lines",
+      "2-2",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 65729,
+    "stderr_bytes": 0,
+    "wall_ns": 42668667,
+    "stdout_sha256": "c63bfbc59f5ec894838430a33584f20d5ca2963f1840f397271b81025e01eb0b"
+  },
+  {
+    "repeat": 3,
+    "case": "blob-search",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "short_marker",
+      "--path",
+      "big.txt",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "binary": "R2",
+    "exit": 0,
+    "stdout_bytes": 169,
+    "stderr_bytes": 0,
+    "wall_ns": 34115500,
+    "stdout_sha256": "90487cc019f8809fee794ac03b8e06afc44bd9a97d5cd7330e0dafabc4d806ba"
+  },
+  {
+    "repeat": 3,
+    "case": "blob-reject",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "big.txt",
+      "--lines",
+      "1-1",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 1,
+    "stdout_bytes": 88,
+    "stderr_bytes": 50,
+    "wall_ns": 34718667,
+    "stdout_sha256": "360866099a63d2cb6043c1c4d5e6c9e9801d96cee52d679e8d37b8550b24aac7"
+  },
+  {
+    "repeat": 3,
+    "case": "window-a",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "1-10",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2786,
+    "stderr_bytes": 0,
+    "wall_ns": 39908625,
+    "stdout_sha256": "38b92d4a7c0a186373f700fca13384f0848c88fde5377876e54416fb807e1586"
+  },
+  {
+    "repeat": 3,
+    "case": "window-b",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "6-15",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2785,
+    "stderr_bytes": 0,
+    "wall_ns": 40309125,
+    "stdout_sha256": "e0eb4f6b63b2697c669524027a4d3f49300b967a6ed8d1abb067bee49225b7a9"
+  },
+  {
+    "repeat": 3,
+    "case": "window-c",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "11-20",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 2787,
+    "stderr_bytes": 0,
+    "wall_ns": 39960500,
+    "stdout_sha256": "a518251f723b246c10e1b0df6ca95ba2c0d5229459917d0111a05cb5335864ae"
+  },
+  {
+    "repeat": 3,
+    "case": "window-union",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "b212bce854fe57d9fb623857ba336e4279a9dbbb",
+      "windows.txt",
+      "--lines",
+      "1-20",
+      "--json"
+    ],
+    "binary": "R1",
+    "exit": 0,
+    "stdout_bytes": 5376,
+    "stderr_bytes": 0,
+    "wall_ns": 41523292,
+    "stdout_sha256": "7728c4454292d9ecff193a636f4e0bc1a5e9587d409463a9701d7a11d8c157f4"
+  }
+]
