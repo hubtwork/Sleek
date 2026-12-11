@@ -1,0 +1,217 @@
+[
+  {
+    "case": "narrow",
+    "prompt": "Which policy does active routing select?",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "policy =",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 164,
+    "stderr_bytes": 0,
+    "elapsed_ns": 29239584,
+    "expected_matches": [
+      {
+        "path": "active/routing.txt",
+        "line": 3,
+        "text": "policy = amber"
+      }
+    ],
+    "expected_truncated": false,
+    "passed": true
+  },
+  {
+    "case": "cross-route",
+    "prompt": "How many retries does the active route allow? Find its key.",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "route = amber",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 163,
+    "stderr_bytes": 0,
+    "elapsed_ns": 29341416,
+    "expected_matches": [
+      {
+        "path": "active/routing.txt",
+        "line": 2,
+        "text": "route = amber"
+      }
+    ],
+    "expected_truncated": false,
+    "passed": true
+  },
+  {
+    "case": "cross-limit",
+    "prompt": "Resolve the active key in the policy table.",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "amber permits",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 172,
+    "stderr_bytes": 0,
+    "elapsed_ns": 28357000,
+    "expected_matches": [
+      {
+        "path": "policy/limits.txt",
+        "line": 2,
+        "text": "amber permits 7 retries"
+      }
+    ],
+    "expected_truncated": false,
+    "passed": true
+  },
+  {
+    "case": "ambiguous",
+    "prompt": "Which route is active and which is archived?",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "route =",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 232,
+    "stderr_bytes": 0,
+    "elapsed_ns": 27396916,
+    "expected_matches": [
+      {
+        "path": "active/routing.txt",
+        "line": 2,
+        "text": "route = amber"
+      },
+      {
+        "path": "archive[old]/routing.txt",
+        "line": 2,
+        "text": "route = violet"
+      }
+    ],
+    "expected_truncated": false,
+    "passed": true
+  },
+  {
+    "case": "absent",
+    "prompt": "Does the snapshot mention cobalt?",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "cobalt",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 102,
+    "stderr_bytes": 0,
+    "elapsed_ns": 28401417,
+    "expected_matches": [],
+    "expected_truncated": false,
+    "passed": true
+  },
+  {
+    "case": "truncated",
+    "prompt": "Show the first route match. Is it exhaustive?",
+    "argv": [
+      "project",
+      "search",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "route =",
+      "--limit",
+      "1",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 162,
+    "stderr_bytes": 0,
+    "elapsed_ns": 29935291,
+    "expected_matches": [
+      {
+        "path": "active/routing.txt",
+        "line": 2,
+        "text": "route = amber"
+      }
+    ],
+    "expected_truncated": true,
+    "passed": true
+  },
+  {
+    "case": "long",
+    "prompt": "Read the complete bulk example.",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "examples/bulk.txt",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 9756,
+    "stderr_bytes": 0,
+    "elapsed_ns": 42364166,
+    "expected_path": "examples/bulk.txt",
+    "expected_lines": 36,
+    "passed": true
+  },
+  {
+    "case": "dirty",
+    "prompt": "Read active routing after a conflicting local edit.",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+      "active/routing.txt",
+      "--json"
+    ],
+    "commit": "f9f2f266b7097d9ce9bca9f8c8203e2d65531e8d",
+    "exit_code": 0,
+    "stdout_bytes": 156,
+    "stderr_bytes": 0,
+    "elapsed_ns": 42474500,
+    "expected_path": "active/routing.txt",
+    "expected_lines": 3,
+    "passed": true
+  },
+  {
+    "case": "unavailable",
+    "prompt": "Read active routing at the unavailable pin.",
+    "argv": [
+      "project",
+      "read",
+      "demo",
+      "0000000000000000000000000000000000000000",
+      "active/routing.txt",
+      "--json"
+    ],
+    "commit": "0000000000000000000000000000000000000000",
+    "exit_code": 1,
+    "stdout_bytes": 128,
+    "stderr_bytes": 50,
+    "elapsed_ns": 14867708,
+    "passed": true
+  }
+]
