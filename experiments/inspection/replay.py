@@ -174,7 +174,38 @@ def replay_long_line(measure, journal, output, pin, path, line, repeat):
         raise ValueError("fixture did not exercise the wire boundary")
     (output / f"manifest-omission-{repeat}.json").write_bytes(bounded)
 
-    command = json.loads(bounded)["recovery"]
+    start = perf_counter_ns()
+    source = hit["text"].encode("utf-8")
+    literal = b'"review_key"'
+    anchor = source.index(literal)
+    # Use a small radius to exercise a cut inside a multibyte character.
+    first = max(0, anchor - 36)
+    end = min(len(source), anchor + len(literal) + 36)
+    while first < anchor and source[first] & 0xc0 == 0x80:
+        first += 1
+    while end < len(source) and source[end] & 0xc0 == 0x80:
+        end -= 1
+    candidate = dict(project=reply["project"], commit=reply["commit"], path=hit["path"],
+                     line=hit["line"], complete=False, start_byte=first, end_byte=end,
+                     omitted_prefix_bytes=first, omitted_suffix_bytes=len(source) - end,
+                     text=source[first:end].decode("utf-8"), recovery=envelope["recovery"])
+    excerpt = (json.dumps(candidate, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    excerpt_ns = perf_counter_ns() - start
+    if len(excerpt) > budget:
+        raise ValueError("projected excerpt exceeds the wire allowance")
+    (output / f"manifest-excerpt-{repeat}.json").write_bytes(excerpt)
+    emitted = json.loads(excerpt)
+    # Frozen half-open offsets refer to the original line, excluding its LF.
+    if (emitted["start_byte"], emitted["end_byte"], anchor) != (56976, 57034, 57011):
+        raise ValueError("excerpt offsets differ from the frozen source oracle")
+    if emitted["text"].encode() != line.encode()[56976:57034]:
+        raise ValueError("emitted excerpt bytes differ from pinned source")
+    key_field = '"review_key":"青🔑"'
+    if key_field not in emitted["text"] or emitted["omitted_prefix_bytes"] == 0:
+        raise ValueError("excerpt must show the exact key and omit part of the tile array")
+    command = emitted["recovery"]
+    if command != json.loads(bounded)["recovery"]:
+        raise ValueError("projections disagree on the pinned recovery command")
     read, read_row = measure(f"manifest-recovery-{repeat}", command[1:-1])
     read.check_returncode()
     result = json.loads(read.stdout)
@@ -182,11 +213,16 @@ def replay_long_line(measure, journal, output, pin, path, line, repeat):
             result["text"].encode()) != ("demo", pin, path, {"start": 1, "end": 1},
                                          (line + "\n").encode()):
         raise ValueError("recovered source differs from the pinned oracle")
-    if json.loads(result["text"])["review_key"] != "青🔑":
+    manifest = json.loads(result["text"])
+    if manifest["review_key"] != "青🔑" or len(manifest["tiles"]) != 3000:
         raise ValueError("recovered value differs from the task oracle")
     journal.write(json.dumps(dict(repeat=repeat, source_row_bytes=len(line.encode()),
                                   budget=budget, search=search_row, recovery=read_row,
                                   omission_bytes=len(bounded), projection_ns=projection_ns,
+                                  excerpt_bytes=len(excerpt), excerpt_ns=excerpt_ns,
+                                  tasks={"exact_key": {"omission": False, "excerpt": True, "full": True},
+                                         "key_and_tile_count": {"omission": False, "excerpt": False,
+                                                                "full": True}},
                                   omission_complete=False, recovery_complete=True)) + "\n")
     journal.flush()
 
