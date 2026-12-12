@@ -1,0 +1,9 @@
+registered demo
+first: stored
+retry: identical
+7473ef18a8c1b0d4b75ed8bc37d61acc505062b7: confirm_decision
+{"anchor":".sleek/decisions/status.ref","commit":"9b8e7b0f6f6e290f2639213b7609e84e5e26beed","decision":"status","path":"status.md","project":"demo","text":"Return code 7 means busy.\nSource: demo 7473ef18a8c1b0d4b75ed8bc37d61acc505062b7 protocol.txt\n"}
+605e526cb365fefb002c323e6fa5002c5d4115ad: confirm_decision
+{"commit":"605e526cb365fefb002c323e6fa5002c5d4115ad","path":"status.md","project":"demo","text":"Return code 7 means busy.\nSource: demo 7473ef18a8c1b0d4b75ed8bc37d61acc505062b7 protocol.txt\n"}
+7473ef18a8c1b0d4b75ed8bc37d61acc505062b7: confirm_decision
+Historical approved response stayed byte-identical after revocation.
