@@ -39,7 +39,7 @@ CASES = [
 ]
 
 
-def replay(binary, output, root, attempts=False):
+def replay(binary, output, root, attempts=False, long_line=False):
     env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "WINDIR", "TMP", "TEMP")
            if k in os.environ}
     home = root / "home"
@@ -130,6 +130,66 @@ def replay(binary, output, root, attempts=False):
                 for recipe in ("direct", "widen", "short_window"):
                     replay_route(measure, journal, pin, repeat, recipe)
 
+    if long_line:
+        path = "asset.json"
+        line = json.dumps({"tiles": ['雪/"tile".png'] * 3000, "review_key": "青🔑"},
+                          ensure_ascii=False, separators=(",", ":"))
+        (repo / path).write_bytes((line + "\n").encode())
+        git("add", "--", path)
+        git("commit", "-qm", "Frozen UTF-8 single-line manifest")
+        manifest_pin = git("rev-parse", "HEAD").decode().strip()
+        if manifest_pin != "e152832478ef1e98ff031cccde1771605d2dcf75":
+            raise ValueError(f"manifest fixture identity changed: {manifest_pin}")
+        if json.loads(cli("inspect", "demo").stdout)["commit"] != manifest_pin:
+            raise ValueError("manifest inspection pin differs from fixture commit")
+        (repo / path).write_text("dirty", encoding="utf-8")
+        with (output / "long-line.jsonl").open("x", encoding="utf-8") as journal:
+            for repeat in range(1, 4):
+                replay_long_line(measure, journal, output, manifest_pin, path, line, repeat)
+
+
+def replay_long_line(measure, journal, output, pin, path, line, repeat):
+    budget = 4096
+    search, search_row = measure(f"manifest-search-{repeat}", [
+        "search", "demo", pin, '"review_key"', "--path", path, "--limit", "1"])
+    search.check_returncode()
+    reply = json.loads(search.stdout)
+    expected = dict(path=path, line=1, text=line)
+    if (reply["project"], reply["commit"], reply["scope"], reply["matches"],
+            reply["truncated"]) != ("demo", pin, path, [expected], False):
+        raise ValueError("scoped search differs from the pinned single-row oracle")
+
+    # Project the already-acquired CLI response locally. Time and count it separately.
+    start = perf_counter_ns()
+    hit, = reply["matches"]
+    recovery = ["read", reply["project"], reply["commit"], hit["path"],
+                "--lines", f"{hit['line']}-{hit['line']}"]
+    envelope = dict(project=reply["project"], commit=reply["commit"], scope=reply["scope"],
+                    matches=[], complete=False, reason="row_exceeds_budget",
+                    first_omitted=dict(path=hit["path"], line=hit["line"]),
+                    recovery=["project", *recovery, "--json"])
+    bounded = (json.dumps(envelope, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    projection_ns = perf_counter_ns() - start
+    if not len(bounded) <= budget < len(search.stdout):
+        raise ValueError("fixture did not exercise the wire boundary")
+    (output / f"manifest-omission-{repeat}.json").write_bytes(bounded)
+
+    command = json.loads(bounded)["recovery"]
+    read, read_row = measure(f"manifest-recovery-{repeat}", command[1:-1])
+    read.check_returncode()
+    result = json.loads(read.stdout)
+    if (result["project"], result["commit"], result["path"], result["actual"],
+            result["text"].encode()) != ("demo", pin, path, {"start": 1, "end": 1},
+                                         (line + "\n").encode()):
+        raise ValueError("recovered source differs from the pinned oracle")
+    if json.loads(result["text"])["review_key"] != "青🔑":
+        raise ValueError("recovered value differs from the task oracle")
+    journal.write(json.dumps(dict(repeat=repeat, source_row_bytes=len(line.encode()),
+                                  budget=budget, search=search_row, recovery=read_row,
+                                  omission_bytes=len(bounded), projection_ns=projection_ns,
+                                  omission_complete=False, recovery_complete=True)) + "\n")
+    journal.flush()
+
 
 def replay_route(measure, journal, pin, repeat, recipe):
     """Identify the active route and its policy, citing both committed lines."""
@@ -182,6 +242,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, help="new directory for synthetic evidence")
     parser.add_argument("--attempts", action="store_true",
                         help="also replay multi-command recipes (requires --path and --lines)")
+    parser.add_argument("--long-line", action="store_true",
+                        help="compare a simulated whole-row omission with real pinned recovery")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as scratch:
-        replay(args.binary.resolve(), args.output.resolve(), Path(scratch), args.attempts)
+        replay(args.binary.resolve(), args.output.resolve(), Path(scratch), args.attempts, args.long_line)
