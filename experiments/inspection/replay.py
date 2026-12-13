@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -178,18 +179,7 @@ def replay_long_line(measure, journal, output, pin, path, line, repeat):
     source = hit["text"].encode("utf-8")
     literal = b'"review_key"'
     anchor = source.index(literal)
-    # Use a small radius to exercise a cut inside a multibyte character.
-    first = max(0, anchor - 36)
-    end = min(len(source), anchor + len(literal) + 36)
-    while first < anchor and source[first] & 0xc0 == 0x80:
-        first += 1
-    while end < len(source) and source[end] & 0xc0 == 0x80:
-        end -= 1
-    candidate = dict(project=reply["project"], commit=reply["commit"], path=hit["path"],
-                     line=hit["line"], complete=False, start_byte=first, end_byte=end,
-                     omitted_prefix_bytes=first, omitted_suffix_bytes=len(source) - end,
-                     text=source[first:end].decode("utf-8"), recovery=envelope["recovery"])
-    excerpt = (json.dumps(candidate, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    excerpt = excerpt_wire(source, literal, anchor, reply["project"], pin, hit, envelope["recovery"])
     excerpt_ns = perf_counter_ns() - start
     if len(excerpt) > budget:
         raise ValueError("projected excerpt exceeds the wire allowance")
@@ -216,7 +206,8 @@ def replay_long_line(measure, journal, output, pin, path, line, repeat):
     manifest = json.loads(result["text"])
     if manifest["review_key"] != "青🔑" or len(manifest["tiles"]) != 3000:
         raise ValueError("recovered value differs from the task oracle")
-    journal.write(json.dumps(dict(repeat=repeat, source_row_bytes=len(line.encode()),
+    repeated = replay_repeated(measure, output, pin, path, line, repeat, command, budget)
+    journal.write(json.dumps(dict(repeat=repeat, repeated_literal=repeated, source_row_bytes=len(line.encode()),
                                   budget=budget, search=search_row, recovery=read_row,
                                   omission_bytes=len(bounded), projection_ns=projection_ns,
                                   excerpt_bytes=len(excerpt), excerpt_ns=excerpt_ns,
@@ -225,6 +216,60 @@ def replay_long_line(measure, journal, output, pin, path, line, repeat):
                                                                 "full": True}},
                                   omission_complete=False, recovery_complete=True)) + "\n")
     journal.flush()
+
+
+def excerpt_wire(source, literal, anchor, project, pin, hit, recovery):
+    # Use a small radius to exercise a cut inside a multibyte character.
+    first = max(0, anchor - 36)
+    end = min(len(source), anchor + len(literal) + 36)
+    while first < anchor and source[first] & 0xc0 == 0x80:
+        first += 1
+    while end < len(source) and source[end] & 0xc0 == 0x80:
+        end -= 1
+    candidate = dict(project=project, commit=pin, path=hit["path"],
+                     line=hit["line"], complete=False, start_byte=first, end_byte=end,
+                     omitted_prefix_bytes=first, omitted_suffix_bytes=len(source) - end,
+                     text=source[first:end].decode("utf-8"), recovery=recovery)
+    return (json.dumps(candidate, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+
+
+def replay_repeated(measure, output, pin, path, line, repeat, recovery, budget):
+    literal = "雪"
+    run, row = measure(f"repeated-search-{repeat}", [
+        "search", "demo", pin, literal, "--path", path, "--limit", "1"])
+    run.check_returncode()
+    reply = json.loads(run.stdout)
+    hit, = reply["matches"]
+    if (reply["project"], reply["commit"], reply["scope"], reply["truncated"], hit) != (
+            "demo", pin, path, False, {"path": path, "line": 1, "text": line}):
+        raise ValueError("repeated literal must yield one complete pinned matching line")
+
+    source = hit["text"].encode()
+    needle = literal.encode()
+    offsets = [match.start() for match in re.finditer(re.escape(needle), source)]
+    if offsets != list(range(11, 57011, 19)):
+        raise ValueError("occurrences differ from the frozen byte-coordinate oracle")
+
+    def wire(value):
+        return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+
+    provenance = dict(project=reply["project"], commit=pin, path=path, line=1,
+                      literal=literal, offset_unit="utf8_bytes_from_line_start")
+    count = wire(dict(provenance, task="count", complete=True, count=len(offsets)))
+    exhaustive = wire(dict(provenance, task="all_offsets", complete=True, offsets=offsets))
+    refused = wire(dict(provenance, task="all_offsets", complete=False,
+                        reason="output_exceeds_budget", required_bytes=len(exhaustive),
+                        budget_bytes=budget, recovery=recovery))
+    first = excerpt_wire(source, needle, offsets[0], "demo", pin, hit, recovery)
+    last = excerpt_wire(source, needle, offsets[-1], "demo", pin, hit, recovery)
+    outputs = {"first": first, "last": last, "count": count, "all_offsets": refused}
+    if len(exhaustive) <= budget or any(len(data) > budget for data in outputs.values()):
+        raise ValueError("frozen occurrence tasks no longer straddle the wire budget")
+    for name, data in outputs.items():
+        (output / f"repeated-{repeat}-{name}.json").write_bytes(data)
+    return dict(search=row, actual_matching_lines=len(reply["matches"]), occurrences=len(offsets),
+                offset_array_bytes=len(wire(offsets)), exhaustive_required_bytes=len(exhaustive),
+                projected_bytes={name: len(data) for name, data in outputs.items()})
 
 
 def replay_route(measure, journal, pin, repeat, recipe):
