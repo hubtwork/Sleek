@@ -1,3 +1,0 @@
-ascii.txt:2  search 'needle=amber'  read 'needle=amber\n'
-crlf.txt:2  search 'needle=amber\r'  read 'needle=amber\r\n'
-Fixture de5a53ce70ce759a5b1ce1eaef6054f83c13fe61
