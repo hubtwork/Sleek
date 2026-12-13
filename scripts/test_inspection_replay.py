@@ -3,6 +3,8 @@
 Reproduce after cargo build --locked -p sleek on a checkout with R1 and R2:
 python3 -B -m unittest discover -s scripts -p test_inspection_replay.py -v
 """
+import base64
+import gzip
 import json
 import os
 from pathlib import Path
@@ -25,6 +27,12 @@ class InspectionReplayTest(unittest.TestCase):
                             binary.resolve(), output, "--long-line"], check=True)
             records = (output / "long-line.jsonl").read_text().splitlines()
             self.assertEqual(len(records), 3)
+            # Keep the exact synthetic wire responses and timings after temp cleanup.
+            files = [output / "long-line.jsonl", *sorted(output.glob("manifest-*-1.*")),
+                     *sorted(output.glob("repeated-search-1.*")), *sorted(output.glob("repeated-1-*.json"))]
+            saved = {path.name: path.read_bytes().decode("utf-8") for path in files}
+            packed = gzip.compress(json.dumps(saved, ensure_ascii=False).encode(), mtime=0)
+            print("M0_EVIDENCE_GZIP_BASE64=" + base64.b64encode(packed).decode())
             for record in map(json.loads, records):
                 repeat = record["repeat"]
                 row = record["repeated_literal"]
