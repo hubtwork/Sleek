@@ -2694,3 +2694,88 @@ fn scoped_search_filters_the_pinned_tree_before_the_limit() {
         );
     }
 }
+
+#[test]
+fn pinned_decision_survives_handoff_to_an_unverified_task_commit() {
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::create_dir_all(source.join(".sleek/decisions")).unwrap();
+    fs::write(source.join(".sleek/decisions/output.ref"), "adopted.txt\n").unwrap();
+    fs::write(source.join("adopted.txt"), "ready\n").unwrap();
+    fixture_git(&source, &["add", "."]);
+    fixture_git(&source, &["commit", "-m", "Adopt ready"]);
+    fs::write(source.join("proposal.txt"), "accepted\n").unwrap();
+    fixture_git(&source, &["add", "proposal.txt"]);
+    fixture_git(&source, &["commit", "-m", "Propose an alternative"]);
+    register_fixture(&fixture, &source);
+    let inspected = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    let base = inspected["commit"].as_str().unwrap();
+    let decision =
+        json_success(fixture.run(&["project", "decision", "demo", base, "output", "--json"]));
+    assert_eq!(decision["commit"], base);
+    assert_eq!(decision["path"], "adopted.txt");
+    assert_eq!(decision["text"], "ready\n");
+
+    let opened = json_success(fixture.run(&[
+        "workspace",
+        "open",
+        "demo",
+        "ship",
+        "--expect-base",
+        base,
+        "--json",
+    ]));
+    let task = Path::new(opened["path"].as_str().unwrap());
+    assert_eq!(fixture_git(task, &["rev-parse", "HEAD"]), base);
+    fs::write(task.join("tracked.txt"), decision["text"].as_str().unwrap()).unwrap();
+    let plan = json_success(fixture.run(&[
+        "workspace",
+        "finish-plan",
+        "demo",
+        "ship",
+        "tracked.txt",
+        "--json",
+    ]));
+    assert_eq!(plan["commit"], base);
+    assert_eq!(plan["before"], "first");
+    assert_eq!(plan["after"], decision["text"]);
+    let finished = json_success(
+        fixture
+            .command()
+            .env("GIT_AUTHOR_NAME", "Fixture")
+            .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Fixture")
+            .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
+            .args([
+                "workspace",
+                "finish-apply",
+                "demo",
+                "ship",
+                "tracked.txt",
+                "--expect-plan",
+                plan["plan_id"].as_str().unwrap(),
+                "--message",
+                "Use adopted output",
+                "--json",
+            ])
+            .output()
+            .unwrap(),
+    );
+    let result = finished["commit"].as_str().unwrap();
+    assert_eq!(finished["status"], "committed");
+    assert_eq!(finished["verification"], "not_verified");
+    assert_ne!(result, base);
+    assert_eq!(fixture_git(task, &["rev-parse", "HEAD^"]), base);
+    assert_eq!(fixture_git(task, &["rev-parse", "HEAD"]), result);
+    assert_eq!(fixture_git(task, &["show", "HEAD:tracked.txt"]), "ready");
+    let rows = json_success(fixture.run(&["workspace", "list", "demo", "--json"]));
+    assert_eq!(rows["workspaces"][0]["task"], "ship");
+    assert_eq!(rows["workspaces"][0]["head"], result);
+
+    let close = fixture.run(&["workspace", "close", "demo", "ship", "--dry-run", "--json"]);
+    assert!(!close.status.success());
+    let refusal: serde_json::Value = serde_json::from_slice(&close.stdout).unwrap();
+    assert_eq!(refusal["error"]["decision"], "approval_required");
+    assert_eq!(refusal["error"]["reason"], "unshared_commits");
+    assert_eq!(fixture_git(&source, &["rev-parse", "HEAD"]), base);
+}
