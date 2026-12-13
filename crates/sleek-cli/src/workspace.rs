@@ -443,7 +443,7 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             } else {
                 (
                     "committed_index_pending",
-                    "commit exists but Git index was not synchronized; do not retry",
+                    "commit exists but Git index was not synchronized; do not retry. Independent verification not run.",
                 )
             };
             let mut value = json!({ "project": project, "task": task, "plan_id": plan,
