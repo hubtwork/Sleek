@@ -1,5 +1,6 @@
 """Replay synthetic pinned inspection cases against a supplied Sleek executable."""
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -151,6 +152,16 @@ def replay(binary, output, root, attempts=False, long_line=False):
 
 def replay_long_line(measure, journal, output, pin, path, line, repeat):
     budget = 4096
+    # Use the known fixture coordinates independently of the search or its recovery hint.
+    baseline, baseline_row = measure(f"manifest-full-read-{repeat}", ["read", "demo", pin, path])
+    baseline.check_returncode()
+    full = json.loads(baseline.stdout)
+    if full != {"project": "demo", "commit": pin, "path": path, "text": line + "\n"}:
+        raise ValueError("unqualified full read differs from the pinned fixture")
+    raw_hash = hashlib.sha256(baseline.stdout).hexdigest()
+    print(f"run={repeat} full_read stdout_bytes={baseline_row['stdout_bytes']} "
+          f"elapsed_ns={baseline_row['elapsed_ns']} sha256={raw_hash}")
+    baseline_row["stdout_sha256"] = raw_hash
     search, search_row = measure(f"manifest-search-{repeat}", [
         "search", "demo", pin, '"review_key"', "--path", path, "--limit", "1"])
     search.check_returncode()
@@ -208,7 +219,7 @@ def replay_long_line(measure, journal, output, pin, path, line, repeat):
         raise ValueError("recovered value differs from the task oracle")
     repeated = replay_repeated(measure, output, pin, path, line, repeat, command, budget)
     journal.write(json.dumps(dict(repeat=repeat, repeated_literal=repeated, source_row_bytes=len(line.encode()),
-                                  budget=budget, search=search_row, recovery=read_row,
+                                  budget=budget, baseline=baseline_row, search=search_row, recovery=read_row,
                                   omission_bytes=len(bounded), projection_ns=projection_ns,
                                   excerpt_bytes=len(excerpt), excerpt_ns=excerpt_ns,
                                   tasks={"exact_key": {"omission": False, "excerpt": True, "full": True},
