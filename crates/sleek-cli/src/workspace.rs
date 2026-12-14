@@ -1,10 +1,11 @@
+mod candidate;
 use serde_json::{json, Value};
 use sleek_adapters::workspace::{GitWorktrees, TomlRegistry};
 use sleek_adapters::GhRepository;
 use sleek_core::observability::{Operation, Outcome};
 use sleek_core::workspace::{
-    CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy, Id, InspectionMode,
-    LineRange, Project, SnapshotReadError, Source, Title, Workspace,
+    Candidate, CandidateError, CloseBlocker, CloseError, CloseMode, GitHubTarget, HistoryPolicy,
+    Id, InspectionMode, LineRange, Project, SnapshotReadError, Source, Title, Workspace,
 };
 use std::path::Path;
 
@@ -114,6 +115,24 @@ pub(super) fn service(home: &Path) -> Workspace<TomlRegistry, GitWorktrees> {
         GitWorktrees::new(home.to_path_buf()),
         home.join("sandbox").join("worktrees"),
     )
+}
+
+fn invalid_range() -> RequestError {
+    RequestError {
+        code: "invalid_line_range",
+        ..RequestError::from("use --lines START-END with positive inclusive decimal bounds")
+    }
+}
+
+fn line_bounds(value: &str) -> Result<(usize, usize), RequestError> {
+    let (start, end) = value.split_once('-').ok_or_else(invalid_range)?;
+    let number = |s: &str| {
+        if !s.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(invalid_range());
+        }
+        s.parse::<usize>().map_err(|_| invalid_range())
+    };
+    Ok((number(start)?, number(end)?))
 }
 
 fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestError> {
@@ -230,6 +249,41 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             }
             Ok((value, human))
         }
+        ("project", [action, project, commit, path, lines, range, flag, finding])
+            if action == "preview" && lines == "--lines" && flag == "--finding" =>
+        {
+            let (start, end) = line_bounds(range)?;
+            let preview = service.preview_candidate(Candidate {
+                project: Id::parse(project).map_err(|_| CandidateError::Scope)?,
+                commit: commit.clone(),
+                path: path.clone(),
+                start,
+                end,
+                finding: finding.clone(),
+            })?;
+            Ok(candidate::render(&preview))
+        }
+        ("project", [action, project, commit, literal, flag])
+            if action == "lookup" && flag == "--stdin" =>
+        {
+            let id = Id::parse(project).map_err(|_| CandidateError::Scope)?;
+            let hits = service.lookup_candidates(&id, commit, literal, candidate::input()?)?;
+            let (rows, lines): (Vec<_>, Vec<_>) = hits.iter().map(candidate::render).unzip();
+            let status = if rows.is_empty() {
+                "not_found"
+            } else {
+                "matches"
+            };
+            let human = if lines.is_empty() {
+                "no matching candidates".into()
+            } else {
+                format!("Checked at {commit}\n{}", lines.join("\n"))
+            };
+            Ok((
+                json!({"project":project,"checked_at":commit,"status":status,"matches":rows}),
+                human,
+            ))
+        }
         ("project", [action, project, commit, key]) if action == "decision" => {
             let decision =
                 service.accepted_decision(&Id::parse(project)?, commit, &Id::parse(key)?)?;
@@ -252,25 +306,14 @@ fn execute(command: &str, args: &[String]) -> Result<(Value, String), RequestErr
             ))
         }
         ("project", [action, project, commit, path, flags @ ..]) if action == "read" => {
-            let invalid = || RequestError {
-                code: "invalid_line_range",
-                ..RequestError::from("use --lines START-END with positive inclusive decimal bounds")
-            };
             let [flag, value] = flags else {
-                return Err(invalid());
+                return Err(invalid_range());
             };
             if flag != "--lines" {
-                return Err(invalid());
+                return Err(invalid_range());
             }
-            let (start, end) = value.split_once('-').ok_or_else(invalid)?;
-            let number = |s: &str| {
-                if !s.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err(invalid());
-                }
-                s.parse::<usize>().map_err(|_| invalid())
-            };
-            let (start, end) = (number(start)?, number(end)?);
-            let range = LineRange::new(start, end).map_err(|_| invalid())?;
+            let (start, end) = line_bounds(value)?;
+            let range = LineRange::new(start, end).map_err(|_| invalid_range())?;
             let result = service
                 .read_lines(&Id::parse(project)?, commit, path, range)
                 .map_err(|err| {

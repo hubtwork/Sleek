@@ -1,4 +1,5 @@
 //! Project registration and lifecycle of managed Git workspaces.
+mod candidate;
 mod close_error;
 mod diagnostic;
 mod finish;
@@ -6,6 +7,7 @@ mod github;
 mod inspection;
 mod verification;
 
+pub use candidate::{Candidate, CandidateError, CandidatePreview};
 pub use close_error::{CloseBlocker, CloseError};
 pub use diagnostic::{WorkspaceGitInspect, WorkspaceGitPaths};
 pub use finish::{

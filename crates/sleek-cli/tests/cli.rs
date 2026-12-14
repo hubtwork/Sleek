@@ -2694,3 +2694,63 @@ fn scoped_search_filters_the_pinned_tree_before_the_limit() {
         );
     }
 }
+
+#[test]
+fn candidate_lookup_checks_project_and_original_lines_before_returning_matches() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    let pin = fixture_git(&source, &["rev-parse", "HEAD"]);
+    register_fixture(&fixture, &source);
+    let changed = fixture_commit(&source, "second");
+    json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    let preview = json_success(fixture.run(&[
+        "project",
+        "preview",
+        "demo",
+        &pin,
+        "tracked.txt",
+        "--lines",
+        "1-1",
+        "--finding",
+        "keep route",
+        "--json",
+    ]));
+    assert_eq!(preview["authority"], "none");
+    assert_eq!(preview["text"], "first");
+    let lookup = |project: &str, at: &str, input: &str| {
+        let mut child = fixture
+            .command()
+            .args([
+                "project", "lookup", project, at, "route", "--stdin", "--json",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let rows = format!("{preview}\n{preview}\n");
+    assert_eq!(
+        json_success(lookup("demo", &pin, &rows))["matches"],
+        serde_json::json!([preview])
+    );
+    for (project, at, code) in [
+        ("other", &pin, "invalid_scope"),
+        ("demo", &changed, "stale_source"),
+    ] {
+        let output = lookup(project, at, &rows);
+        assert!(!output.status.success());
+        let error: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(error["error"]["code"], code);
+        assert!(error.get("matches").is_none());
+    }
+}

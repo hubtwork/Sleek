@@ -27,6 +27,8 @@ Usage:
   sleek project add <id> --description <text> --remote <url> [--json]
   sleek project list [--json]
   sleek project inspect <project-id> [--refresh] [--json]
+  sleek project preview <project-id> <commit> <path> --lines START-END --finding <text> [--json]
+  sleek project lookup <project-id> <commit> <literal> --stdin [--json]
   sleek project decision <project-id> <commit> <decision-id> [--json]
   sleek project read <project-id> <commit> <repo-relative-path> [--lines START-END] [--json]
   sleek project search <project-id> <commit> <literal> [--limit N] [--path PATH] [--json]

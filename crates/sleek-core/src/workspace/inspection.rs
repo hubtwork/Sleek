@@ -202,12 +202,7 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
         scope: Option<&str>,
     ) -> Result<SearchResults, String> {
         check_commit(commit)?;
-        if literal.is_empty()
-            || literal.len() > 1024
-            || literal.chars().any(|c| matches!(c, '\n' | '\r' | '\0'))
-        {
-            return Err("search needs one nonempty literal line (up to 1024 bytes)".into());
-        }
+        check_literal(literal)?;
         if !(1..=100).contains(&limit) {
             return Err("search limit must be 1–100".into());
         }
@@ -217,6 +212,16 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
         self.git
             .search(&self.registered(project)?, commit, literal, limit, scope)
     }
+}
+
+pub(super) fn check_literal(literal: &str) -> Result<(), String> {
+    if literal.is_empty()
+        || literal.len() > 1024
+        || literal.chars().any(|c| matches!(c, '\n' | '\r' | '\0'))
+    {
+        return Err("search needs one nonempty literal line (up to 1024 bytes)".into());
+    }
+    Ok(())
 }
 
 pub(super) fn check_commit(commit: &str) -> Result<(), String> {
