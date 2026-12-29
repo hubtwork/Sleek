@@ -89,6 +89,15 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                 if previous.is_some_and(|c| c.revision == candidate.revision) {
                     return Err("supply a new candidate revision".into());
                 }
+                if let Some(Source::Decision { decision, .. }) = previous.map(|c| &c.source) {
+                    if !matches!(&candidate.source, Source::Decision { decision: next, .. } if next == decision)
+                    {
+                        return Err(
+                            "keep the named decision on update or create a separate proposal"
+                                .into(),
+                        );
+                    }
+                }
                 let rules = self.submission_rules(id, &input.frame_commit, &input)?;
                 let preview = self.classify(id, &input.frame_commit, input.clone(), &rules)?;
                 let review = preview

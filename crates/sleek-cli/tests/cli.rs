@@ -2982,6 +2982,15 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         assert_eq!(stale["review"][0]["evidence"], "changed");
         assert_eq!(stale["by_concept"], serde_json::json!({}));
     }
+    let mut detached = input.clone();
+    detached["candidates"][0]["revision"] = "3".into();
+    detached["candidates"][0]["source"] =
+        serde_json::json!({"type":"git","commit":changed,"path":"tracked.txt"});
+    let before = fs::read(&ledger).unwrap();
+    let rejected = save("update", "5", &detached);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("keep the named decision"));
+    assert_eq!(fs::read(&ledger).unwrap(), before);
     input["candidates"][0]["state"] = "withdrawn".into();
     let removed = json_success(send(&pin, &input));
     assert!(removed.get("compatibility_warning").is_none());
