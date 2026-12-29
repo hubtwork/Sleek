@@ -43,7 +43,8 @@ Usage:
   sleek knowledge preview <project-id> <commit> --json  (candidate snapshot on stdin)
   sleek knowledge list <project-id> <commit> --json
   sleek knowledge reframe <project-id> <commit> <frame-path> --expect <generation> --json  (reclassify all local candidates)
-  sleek knowledge <create|update|delete> <project-id> <candidate-id> --expect <generation> --json  (one proposal on stdin except delete)
+  sleek knowledge <create|delete> <project-id> <candidate-id> --expect <generation> --json  (one proposal on stdin for create)
+  sleek knowledge update <project-id> <candidate-id> --expect <generation> [--expect-frame <commit>] --json  (one proposal on stdin)
   sleek verify handoff <project-id> <task-id> --spec <commit> <path> <line> --json  (compare one host report on stdin, no independent verification or approval)
   sleek verify unchanged <project-id> <task-id> <reference-commit> <task-commit> <path> [--json]
   sleek events [--limit N] [--json]

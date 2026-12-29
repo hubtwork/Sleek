@@ -2869,6 +2869,24 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         .0
         .join("test-home/.sleek/sandbox/knowledge-demo.json");
     let original = fs::read(&ledger).unwrap();
+    let guarded = |frame: &str, value: &serde_json::Value| {
+        submit(
+            &[
+                "update",
+                "demo",
+                "a",
+                "--expect",
+                "1",
+                "--expect-frame",
+                frame,
+            ],
+            value,
+        )
+    };
+    let rejected = guarded(&changed, &invalid);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("--expect-frame"));
+    assert_eq!(fs::read(&ledger).unwrap(), original);
     let changes = [
         (&pin, "locla"),
         (&removed_class, "locla"),
@@ -2906,7 +2924,7 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     assert_eq!(list(&pin), saved);
     input["candidates"][0]["source"]["commit"] = changed.clone().into();
     assert!(!save("update", "0", &input).status.success());
-    json_success(save("update", "1", &input));
+    json_success(guarded(&changed, &input));
     assert_eq!(list(&changed)["by_concept"]["layout"][0], "a");
     let delete = |generation: &str| {
         fixture.run(&[
