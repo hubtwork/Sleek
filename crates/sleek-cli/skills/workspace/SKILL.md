@@ -56,6 +56,9 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   Verify the remaining rows before switching versions.
   For a held proposal, find it in ledger.review even if absent
   from by_concept. Run project decision at its original and inspected pins.
+  Keep the same decision ID when updating its pin. A file citation or a
+  different decision needs a separate proposal, even if preview matches
+  the same text. Preview checks the submission without reading the ledger.
   If the reference is unresolved, stop and ask. Otherwise compare the two
   documents before proposing a revised claim and pin. A match does not
   establish truth, approval or current applicability. External evidence
