@@ -17,6 +17,16 @@ pub struct Submission {
 }
 
 impl Submission {
+    pub fn expect_frame(self, pin: &str) -> Result<Self, String> {
+        crate::workspace::check_commit(pin)?;
+        if self.frame_commit != pin {
+            return Err(
+                "frame_commit differs from --expect-frame; review and preview again".into(),
+            );
+        }
+        Ok(self)
+    }
+
     pub fn requires_decision_support(&self) -> bool {
         self.candidates.iter().any(|c| {
             matches!(c.state, State::Unreviewed) && matches!(c.source, Source::Decision { .. })

@@ -38,15 +38,18 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             )?;
             json!({"project":project,"commit":commit,"authority":"none","ledger":view})
         }
-        [action, project, key, opt, expected] if opt == "--expect" => {
+        [action, project, key, opt, expected, rest @ ..] if opt == "--expect" => {
             let id = Id::parse(project)?;
             let candidate = Id::parse(key)?;
             let generation = expected.parse().map_err(|_| "expected ledger generation")?;
-            let change = match action.as_str() {
-                "create" => Change::Create(submission()?),
-                "update" => Change::Update(submission()?),
-                "delete" => Change::Delete,
-                _ => return Err("use knowledge create, update or delete".into()),
+            let change = match (action.as_str(), rest) {
+                ("create", []) => Change::Create(submission()?),
+                ("update", []) => Change::Update(submission()?),
+                ("update", [flag, pin]) if flag == "--expect-frame" => {
+                    Change::Update(submission()?.expect_frame(pin)?)
+                }
+                ("delete", []) => Change::Delete,
+                _ => return Err("see sleek --help for knowledge commands".into()),
             };
             warn = matches!(
                 &change,
