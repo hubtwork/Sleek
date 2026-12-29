@@ -55,6 +55,11 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   update preserves the previous revision. Check the pin and path and review
   both versions. To retain unavailable evidence for review, request a separate
   proposal with a new ID. It stays outside by_concept.
+  Use a class accepted by the supplied frame when changing classification
+  or moving to changed frame contents. Keep an unknown class under a new
+  ID. An existing unclassified proposal can still be edited with the same
+  class and unchanged frame contents. Explicit reframe retains each class
+  and revision, even if a removed class now needs review.
   To remove only that local item use `delete` with the same arguments and
   no stdin. On conflict list again and review the differences before
   retrying. Never auto-save or promote.

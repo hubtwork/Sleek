@@ -2799,6 +2799,10 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     .unwrap();
     fixture_git(&repo, &["add", "rules.json"]);
     let pin = fixture_commit(&repo, "original");
+    fs::write(repo.join("rules.json"), "[]").unwrap();
+    fixture_git(&repo, &["commit", "-am", "Remove class"]);
+    let removed_class = fixture_git(&repo, &["rev-parse", "HEAD"]);
+    fixture_git(&repo, &["checkout", &pin, "--", "rules.json"]);
     let changed = fixture_commit(&repo, "edited");
     fixture_git(&repo, &["mv", "rules.json", "moved.json"]);
     fixture_git(&repo, &["commit", "-m", "Move frame"]);
@@ -2856,6 +2860,22 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         .0
         .join("test-home/.sleek/sandbox/knowledge-demo.json");
     let original = fs::read(&ledger).unwrap();
+    let changes = [
+        (&pin, "locla"),
+        (&removed_class, "locla"),
+        (&removed_class, "local"),
+    ];
+    for (frame, scope) in changes {
+        let mut proposal = invalid.clone();
+        proposal["frame_commit"] = frame.clone().into();
+        proposal["candidates"][0]["class"]["scope"] = scope.into();
+        let rejected = save("update", "1", &proposal);
+        assert!(!rejected.status.success());
+        let error = String::from_utf8_lossy(&rejected.stderr);
+        assert!(error.contains("classification outside frame"));
+        assert_eq!(fs::read(&ledger).unwrap(), original);
+        assert_eq!(list(&pin), saved);
+    }
     for (commit, path, reason) in [
         (&pin[..], "typo.txt", "Git source unavailable"),
         (&pin[..7], "tracked.txt", "full commit hash"),

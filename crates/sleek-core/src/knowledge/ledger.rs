@@ -84,16 +84,13 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                         return Err("different project frame path".into());
                     }
                 }
-                if let Some(old) = ledger.entries.get(key.as_str()) {
-                    if old
-                        .candidates
-                        .first()
-                        .is_some_and(|c| c.revision == candidate.revision)
-                    {
-                        return Err("supply a new candidate revision".into());
-                    }
+                let saved = ledger.entries.get(key.as_str());
+                let previous = saved.and_then(|entry| entry.candidates.first());
+                if previous.is_some_and(|c| c.revision == candidate.revision) {
+                    return Err("supply a new candidate revision".into());
                 }
-                let preview = self.preview_knowledge(id, &input.frame_commit, input.clone())?;
+                let rules = self.submission_rules(id, &input.frame_commit, &input)?;
+                let preview = self.classify(id, &input.frame_commit, input.clone(), &rules)?;
                 let review = preview
                     .review
                     .into_iter()
@@ -110,6 +107,17 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                         return Err("Git source unavailable; check the pin and path or create a separate proposal".into());
                     }
                     _ => {}
+                }
+                if let Some(entry) = saved.filter(|_| !rules.contains(&candidate.class)) {
+                    let same_class = previous.is_some_and(|c| c.class == candidate.class);
+                    let same_frame = entry.frame_commit == input.frame_commit
+                        || matches!(self.frame(id, &input.frame_commit, entry)?, Frame::Ready(_));
+                    if !same_class || !same_frame {
+                        return Err(
+                            "classification outside frame; correct it or create a separate proposal"
+                                .into(),
+                        );
+                    }
                 }
                 ledger.entries.insert(key.as_str().into(), input);
                 Some(Entry {
