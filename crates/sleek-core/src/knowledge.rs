@@ -111,11 +111,21 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
         at: &str,
         input: Submission,
     ) -> Result<Preview, String> {
+        let rules = self.submission_rules(project, at, &input)?;
+        self.classify(project, at, input, &rules)
+    }
+
+    fn submission_rules(
+        &self,
+        project: &Id,
+        at: &str,
+        input: &Submission,
+    ) -> Result<Vec<Classification>, String> {
         if input.project != project.as_str() || input.candidates.len() > 32 {
             return Err("expected the selected project and at most 32 candidates".into());
         }
-        match self.frame(project, at, &input)? {
-            Frame::Ready(rules) => self.classify(project, at, input, &rules),
+        match self.frame(project, at, input)? {
+            Frame::Ready(rules) => Ok(rules),
             Frame::Hold(reason) => Err(format!(
                 "{reason}: review the classification frame before resubmitting"
             )),
