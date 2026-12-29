@@ -31,13 +31,23 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   and report it unavailable if it still cannot be read. Use the new pin only
   for a task asking for the latest baseline. On `confirm_decision`, stop and ask
   which decision applies. For other failures, report the error without guessing.
+- **Choose checks before editing:** For new and resumed changes, apply the
+  user's and project's criteria to the affected behavior, data, permissions
+  and external effects. In the plan, name the impact, applicable policy,
+  acceptance condition, existing checks and any required review or permission.
+  For a tracked rule, inspect before opening and keep the commit, path and
+  lines. For resumed work, use the agreed pin and check for drift. Keep local
+  instructions distinct from committed evidence. If no risk policy applies,
+  choose checks proportionate to the change without inventing approval gates.
+  Resolve conflicts or missing authorization before the affected action.
 - **Start a coding task:** Resolve the registered project ID as above, then pick
   a unique lowercase task ID and run
   `sleek workspace open <project-id> <task-id> --json`. Use the returned
   absolute path for edits and tests, and read its repository instructions first.
-  If a decision was selected at a pinned commit, pass `--expect-base <commit>`
-  before `--json`. On mismatch, refresh the inspection and resolve the decision
-  again; do not retry by dropping the guard.
+  If a decision or policy was selected at a pinned commit, pass
+  `--expect-base <commit>` before `--json`. If pins disagree, clarify the base.
+  On mismatch, refresh inspection and resolve the sources again. Never drop
+  the guard or silently substitute a different pin.
   After opening, give the task a short goal title with
   `sleek workspace title <project-id> <task-id> "<title>"` when the goal is known.
   If naming fails, report it without opening a second worktree.
@@ -59,7 +69,9 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   commit or a different worktree does not verify the current uncommitted work.
 - **Hand off one reviewed change:** In the selected task, use
   `sleek workspace finish-plan <project-id> <task-id> <path> --json`.
-  Show the exact file change, branch, and base commit before asking for review.
+  Compare the full change with the planned impact. If it grew, revisit
+  checks and permissions before proceeding. Show the selected diff, branch,
+  base commit and any uncovered changes before asking for review.
   A plan ID identifies the preview, not user approval. If approval is absent
   or the preview changed, leave the edit in place and do not apply it.
   Run `sleek workspace finish-apply <project-id> <task-id> <path> --expect-plan <id> --message <message> --json`
@@ -75,6 +87,21 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   For `committed_index_pending` or a lost response, do not retry or claim
   completion. Reinspect the named worktree, its commit and index before any
   further change. This flow does not push or close the workspace.
+- **Hand off an existing project check:** Report the policy used, checks run
+  or skipped and outstanding reviews. For a criterion agreed before editing
+  on one tracked line, use its original pin, path and one-based line below.
+  Otherwise hand off the source and limitations directly and skip this command.
+  Keep the existing workspace. Review decision references separately.
+  After a successful commit, check that exact revision independently. Pipe one
+  JSON report (project, task, commit, criterion, check, outcome, evidence) to
+  `sleek verify handoff <project-id> <task-id> --spec <pin> <path> <line> --json`. Use the tested SHA,
+  never relabel an old run. Only report `passed` or `failed` with a reviewable
+  evidence reference. Otherwise use `not_verified`. A matching host report
+  is only a host assertion. Never use exit zero as a test or approval gate. It
+  covers one criterion and grants no approval. Show stale or missing evidence
+  and any remaining policy requirements to the reviewer.
+  Share the handoff JSON with the original check log or evidence where permitted.
+  Preserve the artifact root for relative paths or provide a link the reviewer can open.
 - **Verify a required unchanged file:** Use `sleek verify unchanged <project-id>
   <task-id> <reference-commit> <task-commit> <path> --json`. Report the checked
   commits and outcome. The workspace list's `head` supplies the observed task
