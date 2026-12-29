@@ -2852,7 +2852,12 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     assert_eq!(list(&changed)["by_concept"], serde_json::json!({}));
     let mut invalid = input.clone();
     invalid["candidates"][0]["revision"] = "2".into();
+    let ledger = fixture
+        .0
+        .join("test-home/.sleek/sandbox/knowledge-demo.json");
+    let original = fs::read(&ledger).unwrap();
     for (commit, path, reason) in [
+        (&pin[..], "typo.txt", "Git source unavailable"),
         (&pin[..7], "tracked.txt", "full commit hash"),
         (&pin[..], "../tracked.txt", "repository-relative path"),
     ] {
@@ -2861,11 +2866,16 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         let rejected = save("update", "1", &invalid);
         assert!(!rejected.status.success());
         assert!(String::from_utf8_lossy(&rejected.stderr).contains(reason));
+        assert_eq!(fs::read(&ledger).unwrap(), original);
         assert_eq!(list(&pin), saved);
     }
     input["candidates"][0]["revision"] = "2".into();
-    input["candidates"][0]["source"]["commit"] = changed.clone().into();
     input["frame_commit"] = changed.clone().into();
+    let rejected = save("update", "1", &input);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("source changed"));
+    assert_eq!(list(&pin), saved);
+    input["candidates"][0]["source"]["commit"] = changed.clone().into();
     assert!(!save("update", "0", &input).status.success());
     json_success(save("update", "1", &input));
     assert_eq!(list(&changed)["by_concept"]["layout"][0], "a");
