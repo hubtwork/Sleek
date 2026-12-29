@@ -50,9 +50,14 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   that same single-item snapshot (optional task ID for provenance only) to
   `sleek knowledge create <project-id> <candidate-id> --expect <generation> --json`.
   Use `update` with the same ID and a new revision to replace it. Recheck
-  the exact source and scope before revising. To remove only that local item
-  use `delete` with the same arguments and no stdin. On conflict list again
-  and review the differences before retrying. Never auto-save or promote.
+  the exact source and scope before revising. If the proposed Git file
+  differs between its pin and frame_commit or cannot be read at either,
+  update preserves the previous revision. Check the pin and path and review
+  both versions. To retain unavailable evidence for review, request a separate
+  proposal with a new ID. It stays outside by_concept.
+  To remove only that local item use `delete` with the same arguments and
+  no stdin. On conflict list again and review the differences before
+  retrying. Never auto-save or promote.
   The local ledger retains unverified and unclassified proposals for review.
   If list cannot reach the pin, stop and inspect again. Never substitute a
   newer pin silently. When the frame moves or changes, review the new file

@@ -94,8 +94,25 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                     }
                 }
                 let preview = self.preview_knowledge(id, &input.frame_commit, input.clone())?;
+                let review = preview
+                    .review
+                    .into_iter()
+                    .next()
+                    .ok_or("expected a candidate")?;
+                match (exists, &review.evidence) {
+                    (true, Evidence::Changed) => {
+                        return Err(
+                            "source changed at the supplied frame commit; review before updating"
+                                .into(),
+                        );
+                    }
+                    (true, Evidence::Unavailable) => {
+                        return Err("Git source unavailable; check the pin and path or create a separate proposal".into());
+                    }
+                    _ => {}
+                }
                 ledger.entries.insert(key.as_str().into(), input);
-                preview.review.into_iter().next().map(|review| Entry {
+                Some(Entry {
                     frame_commit: preview.frame_commit,
                     frame_path: preview.frame_path,
                     review,
