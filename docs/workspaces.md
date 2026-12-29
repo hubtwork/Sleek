@@ -51,6 +51,33 @@ task, file and checker version; it is not a test of an application, worktree
 contents, or integration with a newer base. Do not reuse a pass after the
 task head or intended reference changes.
 
+Before editing, run `sleek project inspect demo --json`. Keep the returned SHA
+as `SPEC_SHA`. Agree on a single line in any tracked text file and keep its
+coordinates separately from the report. For example, if line 2 of spec.txt
+says "CLI smoke suite passes", confirm it with
+`sleek project read demo "$SPEC_SHA" spec.txt --lines 2-2 --json` and open
+with `sleek workspace open demo fix --expect-base "$SPEC_SHA" --json`.
+Run the check against a clean checkout of the final task commit. Supply the
+tested SHA from that run, even if the task has since moved.
+
+```sh
+printf '{"project":"demo","task":"fix","commit":"%s","criterion":"CLI smoke suite passes","check":"cargo test --locked -p sleek --test cli","outcome":"passed","evidence":"run-42.log"}\n' "$TESTED_SHA" |
+  sleek verify handoff demo fix --spec "$SPEC_SHA" spec.txt 2 --json
+```
+
+Supply one JSON object (8 KiB maximum). Use `passed`, `failed`, or `not_verified`.
+The criterion must match that exact line (excluding LF or CRLF) in both the
+inspected snapshot and tested task commit. A missing --spec, unavailable line
+or mismatch prevents a pass. See `spec_status`. Recheck the original pin
+instead of substituting a newer one. Review surrounding text and any decision
+reference separately. This cannot prove when a criterion was agreed on.
+Only `reported_pass` exits zero. A changed tip yields `stale`, a missing evidence
+reference or unavailable tip yields `not_verified`, and a current failure with
+evidence yields `reported_failure`. Sleek compares project, task and commit.
+It echoes the host report without running the check, opening the reference,
+authenticating the report or granting approval. Exclude secrets. Review the
+criterion and original evidence separately.
+
 For `workspace close --json`, `decision: "allowed"` on a preview says the
 safety checks passed; it does not authorize deletion. Errors keep their
 existing exit status and message. A typed refusal includes `error.decision`

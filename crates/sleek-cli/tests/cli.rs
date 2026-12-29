@@ -1062,6 +1062,95 @@ fn workspace_close_unshared_acknowledgement_cannot_bypass_file_protection() {
 }
 
 #[test]
+fn handoff_keeps_host_reports_separate_from_approval_and_rechecks_the_task_tip() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let fixture = Project::new();
+    let source = fixture_repo(&fixture.0);
+    fs::write(source.join("spec.txt"), "Intro\noutput matches the spec\n").unwrap();
+    fixture_git(&source, &["add", "spec.txt"]);
+    fixture_git(&source, &["commit", "-m", "Agree on the criterion"]);
+    let base = fixture_git(&source, &["rev-parse", "HEAD"]);
+    register_fixture(&fixture, &source);
+    let inspected = json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    assert_eq!(inspected["commit"], base);
+    let path = workspace_fixture(&fixture, "handoff");
+    let commit = fixture_commit(&path, "reviewed");
+    let mut report = serde_json::json!({
+        "project":"demo","task":"handoff","commit":commit,
+        "criterion":"output matches the spec","check":"project smoke",
+        "outcome":"passed","evidence":"run-1"
+    });
+    let send = |input: &serde_json::Value, extra: &[&str]| {
+        let mut child = fixture
+            .command()
+            .args(["verify", "handoff", "demo", "handoff"])
+            .args(extra)
+            .arg("--json")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let submit = |r: &serde_json::Value| send(r, &["--spec", &base, "spec.txt", "2"]);
+    let missing = send(&report, &[]);
+    assert!(!missing.status.success());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&missing.stdout).unwrap()["status"],
+        "not_verified"
+    );
+    let unavailable = send(&report, &["--spec", &base, "missing.txt", "1"]);
+    assert!(!unavailable.status.success());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&unavailable.stdout).unwrap()["spec_status"],
+        "source_unavailable"
+    );
+    let result = json_success(submit(&report));
+    assert_eq!(result["spec_status"], "matched");
+    assert_eq!(result["spec"]["commit"], base);
+    assert_eq!(result["authority"], "none");
+    assert_eq!(result["status"], "reported_pass");
+    assert_eq!(result["host_report"], report);
+    let blocked = |input: &serde_json::Value| {
+        let out = submit(input);
+        assert!(!out.status.success());
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    report["outcome"] = "failed".into();
+    assert_eq!(blocked(&report)["status"], "reported_failure");
+    report["outcome"] = "passed".into();
+    report["evidence"] = serde_json::Value::Null;
+    assert_eq!(blocked(&report)["status"], "not_verified");
+    report["evidence"] = "run-1".into();
+    let next = fixture_commit(&path, "revised");
+    let stale = blocked(&report);
+    assert_eq!(stale["status"], "stale");
+    assert_eq!(stale["task_head"], next);
+    assert_eq!(stale["host_report"]["commit"], commit);
+    fs::write(path.join("spec.txt"), "Intro\nweaker criterion\n").unwrap();
+    fixture_git(&path, &["add", "spec.txt"]);
+    fixture_git(&path, &["commit", "-m", "Change spec"]);
+    report["commit"] = fixture_git(&path, &["rev-parse", "HEAD"]).into();
+    let changed = blocked(&report);
+    assert_eq!(changed["status"], "not_verified");
+    assert_eq!(changed["spec_status"], "task_line_changed");
+    report["criterion"] = "weaker criterion".into();
+    assert_eq!(blocked(&report)["spec_status"], "criterion_mismatch");
+    report["task"] = "another".into();
+    let wrong = submit(&report);
+    assert!(!wrong.status.success() && wrong.stdout.is_empty());
+}
+
+#[test]
 fn verify_unchanged_reports_only_the_queried_managed_commit() {
     let fixture = Project::new();
     let source = fixture_repo(&fixture.0);

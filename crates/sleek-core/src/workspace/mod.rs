@@ -17,7 +17,10 @@ pub use inspection::{
     SearchResults, SnapshotReadError,
 };
 use std::path::{Path, PathBuf};
-pub use verification::{TaskSnapshotRead, Verification, UNCHANGED_TEXT_CHECK};
+pub use verification::{
+    Handoff, HostReport, ReportStatus, SpecLine, TaskSnapshotRead, Verification,
+    UNCHANGED_TEXT_CHECK,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Id(String);
