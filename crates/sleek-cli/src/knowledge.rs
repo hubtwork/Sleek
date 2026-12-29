@@ -12,9 +12,13 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
     let Some((_, parts)) = args.split_last().filter(|(flag, _)| *flag == "--json") else {
         return Err("knowledge requires --json".into());
     };
-    let result = match parts {
+    let mut warn = false;
+    let mut result = match parts {
         [action, project, commit] if action == "preview" => {
-            let view = service.preview_knowledge(&Id::parse(project)?, commit, submission()?)?;
+            let id = Id::parse(project)?;
+            let input = submission()?;
+            warn = input.requires_decision_support();
+            let view = service.preview_knowledge(&id, commit, input)?;
             json!({"project":project,"commit":commit,"authority":"none","preview":view})
         }
         [action, project, commit] if action == "list" => {
@@ -44,11 +48,26 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
                 "delete" => Change::Delete,
                 _ => return Err("use knowledge create, update or delete".into()),
             };
+            warn = matches!(
+                &change,
+                Change::Create(s) | Change::Update(s) if s.requires_decision_support()
+            );
             let receipt = service.change_knowledge(&store, &id, &candidate, generation, change)?;
             json!({"project":project,"id":key,"action":action,"authority":"none","receipt":receipt})
         }
         _ => return Err("see sleek --help for knowledge commands".into()),
     };
+    if warn {
+        result["compatibility_warning"] = json!({
+            "code": "decision_source_requires_compatible_cli",
+            "scope": "project_ledger",
+            "message": concat!(
+                "While any decision source is saved, older clients cannot read or modify ",
+                "this entire project ledger. Before downgrading, use a compatible CLI to ",
+                "back up and explicitly remove only decision entries."
+            )
+        });
+    }
     println!("{result}");
     Ok(())
 }

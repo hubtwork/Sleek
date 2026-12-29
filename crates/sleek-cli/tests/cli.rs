@@ -2797,13 +2797,21 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         serde_json::json!([class]).to_string(),
     )
     .unwrap();
-    fixture_git(&repo, &["add", "rules.json"]);
+    let anchor = ".sleek/decisions/layout.ref";
+    fs::create_dir_all(repo.join(".sleek/decisions")).unwrap();
+    fs::write(repo.join(anchor), "tracked.txt").unwrap();
+    fixture_git(&repo, &["add", "rules.json", anchor]);
     let pin = fixture_commit(&repo, "original");
     fs::write(repo.join("rules.json"), "[]").unwrap();
     fixture_git(&repo, &["commit", "-am", "Remove class"]);
     let removed_class = fixture_git(&repo, &["rev-parse", "HEAD"]);
     fixture_git(&repo, &["checkout", &pin, "--", "rules.json"]);
     let changed = fixture_commit(&repo, "edited");
+    fs::copy(repo.join("tracked.txt"), repo.join("copy.txt")).unwrap();
+    fs::write(repo.join(anchor), "copy.txt").unwrap();
+    fixture_git(&repo, &["add", "copy.txt", anchor]);
+    fixture_git(&repo, &["commit", "-m", "Select identical copy"]);
+    let redirected = fixture_git(&repo, &["rev-parse", "HEAD"]);
     fixture_git(&repo, &["mv", "rules.json", "moved.json"]);
     fixture_git(&repo, &["commit", "-m", "Move frame"]);
     let moved = fixture_git(&repo, &["rev-parse", "HEAD"]);
@@ -2834,6 +2842,7 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         "claim":"check alignment","state":"unreviewed","source":{"type":"git","commit":pin,"path":"tracked.txt"}}]});
     let initial = json_success(send(&pin, &input));
     assert_eq!(initial["authority"], "none");
+    assert!(initial.get("compatibility_warning").is_none());
     assert_eq!(initial["preview"]["by_concept"]["layout"][0], "a");
     let stale = json_success(send(&changed, &input));
     assert_eq!(stale["preview"]["by_concept"], serde_json::json!({}));
@@ -2937,8 +2946,27 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     assert_eq!(restored["by_concept"]["layout"][0], "a");
     json_success(delete("3"));
     assert_eq!(list(&changed)["review"], serde_json::json!([]));
+    input["candidates"][0]["source"] =
+        serde_json::json!({"type":"decision","commit":changed,"decision":"layout"});
+    let preview = json_success(send(&changed, &input));
+    let saved = json_success(save("create", "4", &input));
+    assert_eq!(
+        preview["compatibility_warning"]["code"],
+        "decision_source_requires_compatible_cli"
+    );
+    assert_eq!(
+        saved["compatibility_warning"],
+        preview["compatibility_warning"]
+    );
+    assert_eq!(list(&changed)["by_concept"]["layout"][0], "a");
+    for at in [&pin, &redirected] {
+        let stale = list(at);
+        assert_eq!(stale["review"][0]["evidence"], "changed");
+        assert_eq!(stale["by_concept"], serde_json::json!({}));
+    }
     input["candidates"][0]["state"] = "withdrawn".into();
     let removed = json_success(send(&pin, &input));
+    assert!(removed.get("compatibility_warning").is_none());
     assert_eq!(removed["preview"]["review"], serde_json::json!([]));
     assert_eq!(removed["preview"]["by_concept"], serde_json::json!({}));
     input["candidates"][0]["state"] = "approved".into();
