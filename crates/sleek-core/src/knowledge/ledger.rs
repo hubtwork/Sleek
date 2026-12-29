@@ -1,0 +1,163 @@
+use super::*;
+use crate::workspace::Project;
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ledger {
+    generation: u64,
+    entries: BTreeMap<String, Submission>,
+}
+
+impl Ledger {
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+}
+
+pub trait LedgerStore {
+    fn load(&self, project: &Project) -> Result<Ledger, String>;
+    /// Compare the persisted generation under the writer lock before replacement.
+    fn replace(&self, project: &Project, expected: u64, next: &Ledger) -> Result<(), String>;
+}
+
+pub enum Change {
+    Create(Submission),
+    Update(Submission),
+    Delete,
+}
+
+#[derive(Serialize)]
+pub struct Receipt {
+    generation: u64,
+    review: Option<Entry>,
+}
+
+#[derive(Serialize)]
+pub struct LedgerView {
+    generation: u64,
+    by_concept: BTreeMap<String, Vec<String>>,
+    review: Vec<Entry>,
+}
+
+#[derive(Serialize)]
+struct Entry {
+    frame_commit: String,
+    frame_path: String,
+    #[serde(flatten)]
+    review: Review,
+}
+
+impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
+    pub fn change_knowledge(
+        &self,
+        store: &impl LedgerStore,
+        id: &Id,
+        key: &Id,
+        expected: u64,
+        change: Change,
+    ) -> Result<Receipt, String> {
+        let project = self.registered(id)?;
+        let mut ledger = store.load(&project)?;
+        if ledger.generation != expected {
+            return Err("ledger changed; list before retrying".into());
+        }
+        let exists = ledger.entries.contains_key(key.as_str());
+        match (&change, exists) {
+            (Change::Create(_), true) => return Err("candidate already exists".into()),
+            (Change::Update(_) | Change::Delete, false) => return Err("missing candidate".into()),
+            _ => {}
+        }
+        let review = match change {
+            Change::Delete => {
+                ledger.entries.remove(key.as_str());
+                None
+            }
+            Change::Create(input) | Change::Update(input) => {
+                let [candidate] = input.candidates.as_slice() else {
+                    return Err("submit exactly one candidate".into());
+                };
+                if candidate.id != key.as_str() || !matches!(candidate.state, State::Unreviewed) {
+                    return Err("expected the selected unreviewed candidate".into());
+                }
+                if let Some(entry) = ledger.entries.values().next() {
+                    if entry.frame_path != input.frame_path {
+                        return Err("different project frame path".into());
+                    }
+                }
+                if let Some(old) = ledger.entries.get(key.as_str()) {
+                    if old
+                        .candidates
+                        .first()
+                        .is_some_and(|c| c.revision == candidate.revision)
+                    {
+                        return Err("supply a new candidate revision".into());
+                    }
+                }
+                let preview = self.preview_knowledge(id, &input.frame_commit, input.clone())?;
+                ledger.entries.insert(key.as_str().into(), input);
+                preview.review.into_iter().next().map(|review| Entry {
+                    frame_commit: preview.frame_commit,
+                    frame_path: preview.frame_path,
+                    review,
+                })
+            }
+        };
+        ledger.generation = expected
+            .checked_add(1)
+            .ok_or("ledger generation exhausted")?;
+        store.replace(&project, expected, &ledger)?;
+        Ok(Receipt {
+            generation: ledger.generation,
+            review,
+        })
+    }
+
+    pub fn list_knowledge(
+        &self,
+        store: &impl LedgerStore,
+        id: &Id,
+        at: &str,
+    ) -> Result<LedgerView, String> {
+        crate::workspace::check_commit(at)?;
+        let ledger = store.load(&self.registered(id)?)?;
+        let mut view = LedgerView {
+            generation: ledger.generation,
+            by_concept: BTreeMap::new(),
+            review: vec![],
+        };
+        for (key, input) in ledger.entries {
+            let [candidate] = input.candidates.as_slice() else {
+                return Err("invalid saved candidate".into());
+            };
+            if input.project != id.as_str()
+                || candidate.id != key
+                || !matches!(candidate.state, State::Unreviewed)
+            {
+                return Err("invalid saved candidate scope".into());
+            }
+            let review = match self.preview_knowledge(id, at, input.clone()) {
+                Ok(mut preview) => {
+                    for (concept, ids) in preview.by_concept {
+                        view.by_concept.entry(concept).or_default().extend(ids);
+                    }
+                    preview.review.pop().ok_or("expected a saved candidate")?
+                }
+                Err(_) => Review {
+                    candidate: candidate.clone(),
+                    classification: if candidate.source.check_git_reference().is_err() {
+                        "invalid_source"
+                    } else {
+                        "frame_review_required"
+                    },
+                    evidence: Evidence::NotChecked,
+                },
+            };
+            view.review.push(Entry {
+                frame_path: input.frame_path,
+                frame_commit: input.frame_commit,
+                review,
+            });
+        }
+        Ok(view)
+    }
+}

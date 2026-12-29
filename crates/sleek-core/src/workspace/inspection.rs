@@ -219,7 +219,7 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
     }
 }
 
-pub(super) fn check_commit(commit: &str) -> Result<(), String> {
+pub(crate) fn check_commit(commit: &str) -> Result<(), String> {
     if !matches!(commit.len(), 40 | 64)
         || !commit
             .bytes()
@@ -230,7 +230,7 @@ pub(super) fn check_commit(commit: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn check_path(path: &str) -> Result<(), String> {
+pub(crate) fn check_path(path: &str) -> Result<(), String> {
     if path.is_empty()
         || path.len() > 4096
         || path.chars().any(char::is_control)

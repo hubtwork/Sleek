@@ -11,6 +11,7 @@ pub trait Adapter {
 
 pub mod managed;
 
+pub mod knowledge;
 pub mod workspace;
 
 pub mod observability;

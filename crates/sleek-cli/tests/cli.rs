@@ -2783,3 +2783,101 @@ fn scoped_search_filters_the_pinned_tree_before_the_limit() {
         );
     }
 }
+
+#[test]
+fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let fixture = Project::new();
+    let repo = fixture_repo(&fixture.0);
+    let class = serde_json::json!({"kind":"note","relation":"affects","scope":"local"});
+    fs::write(
+        repo.join("rules.json"),
+        serde_json::json!([class]).to_string(),
+    )
+    .unwrap();
+    fixture_git(&repo, &["add", "rules.json"]);
+    let pin = fixture_commit(&repo, "original");
+    let changed = fixture_commit(&repo, "edited");
+    register_fixture(&fixture, &repo);
+    json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
+    let submit = |args: &[&str], input: &serde_json::Value| {
+        let mut child = fixture
+            .command()
+            .arg("knowledge")
+            .args(args)
+            .arg("--json")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let send = |at: &str, input: &serde_json::Value| submit(&["preview", "demo", at], input);
+    let mut input = serde_json::json!({"project":"demo","frame_commit":pin,"frame_path":"rules.json",
+        "candidates":[{"id":"a","revision":"1","concept":"layout","target":"panel","class":class,
+        "claim":"check alignment","state":"unreviewed","source":{"type":"git","commit":pin,"path":"tracked.txt"}}]});
+    let initial = json_success(send(&pin, &input));
+    assert_eq!(initial["authority"], "none");
+    assert_eq!(initial["preview"]["by_concept"]["layout"][0], "a");
+    let stale = json_success(send(&changed, &input));
+    assert_eq!(stale["preview"]["by_concept"], serde_json::json!({}));
+    assert_eq!(stale["preview"]["review"][0]["evidence"], "changed");
+    let list = |at: &str| {
+        json_success(fixture.run(&["knowledge", "list", "demo", at, "--json"]))["ledger"].clone()
+    };
+    assert_eq!(list(&pin)["generation"], 0);
+    let save = |op: &str, generation: &str, value: &serde_json::Value| {
+        submit(&[op, "demo", "a", "--expect", generation], value)
+    };
+    json_success(save("create", "0", &input));
+    let saved = list(&pin);
+    assert_eq!(saved["by_concept"]["layout"][0], "a");
+    assert_eq!(list(&changed)["by_concept"], serde_json::json!({}));
+    let mut invalid = input.clone();
+    invalid["candidates"][0]["revision"] = "2".into();
+    for (commit, path, reason) in [
+        (&pin[..7], "tracked.txt", "full commit hash"),
+        (&pin[..], "../tracked.txt", "repository-relative path"),
+    ] {
+        invalid["candidates"][0]["source"] =
+            serde_json::json!({"type":"git","commit":commit,"path":path});
+        let rejected = save("update", "1", &invalid);
+        assert!(!rejected.status.success());
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains(reason));
+        assert_eq!(list(&pin), saved);
+    }
+    input["candidates"][0]["revision"] = "2".into();
+    input["candidates"][0]["source"]["commit"] = changed.clone().into();
+    input["frame_commit"] = changed.clone().into();
+    assert!(!save("update", "0", &input).status.success());
+    json_success(save("update", "1", &input));
+    assert_eq!(list(&changed)["by_concept"]["layout"][0], "a");
+    let delete = |generation: &str| {
+        fixture.run(&[
+            "knowledge",
+            "delete",
+            "demo",
+            "a",
+            "--expect",
+            generation,
+            "--json",
+        ])
+    };
+    assert!(!delete("1").status.success());
+    json_success(delete("2"));
+    assert_eq!(list(&changed)["review"], serde_json::json!([]));
+    input["candidates"][0]["state"] = "withdrawn".into();
+    let removed = json_success(send(&pin, &input));
+    assert_eq!(removed["preview"]["review"], serde_json::json!([]));
+    assert_eq!(removed["preview"]["by_concept"], serde_json::json!({}));
+    input["candidates"][0]["state"] = "approved".into();
+    assert!(!send(&pin, &input).status.success());
+}
