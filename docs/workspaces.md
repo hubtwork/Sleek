@@ -71,7 +71,8 @@ inspected snapshot and tested task commit. A missing --spec, unavailable line
 or mismatch prevents a pass. See `spec_status`. Recheck the original pin
 instead of substituting a newer one. Review surrounding text and any decision
 reference separately. This cannot prove when a criterion was agreed on.
-Only `reported_pass` exits zero. A changed tip yields `stale`, a missing evidence
+Only `reported_pass` exits zero. Never use that exit code to satisfy a CI or approval gate.
+Use the original check result for verification. A changed tip yields `stale`, a missing evidence
 reference or unavailable tip yields `not_verified`, and a current failure with
 evidence yields `reported_failure`. Sleek compares project, task and commit.
 It echoes the host report without running the check, opening the reference,

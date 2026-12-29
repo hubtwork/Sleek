@@ -118,43 +118,85 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
         id: &Id,
         at: &str,
     ) -> Result<LedgerView, String> {
-        crate::workspace::check_commit(at)?;
-        let ledger = store.load(&self.registered(id)?)?;
+        let project = self.registered(id)?;
+        self.require_snapshot(&project, at)?;
+        let ledger = store.load(&project)?;
+        self.ledger_view(id, at, &ledger)
+    }
+
+    pub fn reframe_knowledge(
+        &self,
+        store: &impl LedgerStore,
+        id: &Id,
+        at: &str,
+        path: &str,
+        expected: u64,
+    ) -> Result<LedgerView, String> {
+        let project = self.registered(id)?;
+        let mut ledger = store.load(&project)?;
+        if ledger.generation != expected {
+            return Err("ledger changed; list before retrying".into());
+        }
+        if ledger.entries.is_empty() {
+            return Err("no candidates to reclassify".into());
+        }
+        for entry in ledger.entries.values_mut() {
+            entry.frame_commit = at.to_owned();
+            entry.frame_path = path.to_owned();
+        }
+        ledger.generation = expected
+            .checked_add(1)
+            .ok_or("ledger generation exhausted")?;
+        let view = self.ledger_view(id, at, &ledger)?;
+        if let Some(held) = view
+            .review
+            .iter()
+            .find(|e| matches!(e.review.evidence, Evidence::NotChecked))
+        {
+            return Err(format!("cannot reclassify: {}", held.review.classification));
+        }
+        store.replace(&project, expected, &ledger)?;
+        Ok(view)
+    }
+
+    fn ledger_view(&self, id: &Id, at: &str, ledger: &Ledger) -> Result<LedgerView, String> {
         let mut view = LedgerView {
             generation: ledger.generation,
             by_concept: BTreeMap::new(),
             review: vec![],
         };
-        for (key, input) in ledger.entries {
+        for (key, input) in &ledger.entries {
             let [candidate] = input.candidates.as_slice() else {
                 return Err("invalid saved candidate".into());
             };
             if input.project != id.as_str()
-                || candidate.id != key
+                || candidate.id != *key
                 || !matches!(candidate.state, State::Unreviewed)
             {
                 return Err("invalid saved candidate scope".into());
             }
-            let review = match self.preview_knowledge(id, at, input.clone()) {
-                Ok(mut preview) => {
+            let review = match self.frame(id, at, input)? {
+                Frame::Ready(_) if candidate.source.check_git_reference().is_err() => Review {
+                    candidate: candidate.clone(),
+                    classification: "invalid_source",
+                    evidence: Evidence::NotChecked,
+                },
+                Frame::Ready(rules) => {
+                    let mut preview = self.classify(id, at, input.clone(), &rules)?;
                     for (concept, ids) in preview.by_concept {
                         view.by_concept.entry(concept).or_default().extend(ids);
                     }
                     preview.review.pop().ok_or("expected a saved candidate")?
                 }
-                Err(_) => Review {
+                Frame::Hold(reason) => Review {
                     candidate: candidate.clone(),
-                    classification: if candidate.source.check_git_reference().is_err() {
-                        "invalid_source"
-                    } else {
-                        "frame_review_required"
-                    },
+                    classification: reason,
                     evidence: Evidence::NotChecked,
                 },
             };
             view.review.push(Entry {
-                frame_path: input.frame_path,
-                frame_commit: input.frame_commit,
+                frame_path: input.frame_path.clone(),
+                frame_commit: input.frame_commit.clone(),
                 review,
             });
         }

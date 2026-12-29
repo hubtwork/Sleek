@@ -54,8 +54,15 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   use `delete` with the same arguments and no stdin. On conflict list again
   and review the differences before retrying. Never auto-save or promote.
   The local ledger retains unverified and unclassified proposals for review.
-  A frame change requires explicit resubmission. List compares snapshots,
-  without establishing chronology or source authenticity.
+  If list cannot reach the pin, stop and inspect again. Never substitute a
+  newer pin silently. When the frame moves or changes, review the new file
+  with project read and the affected proposals with list. Only on explicit
+  request to reclassify the whole project ledger, run
+  `sleek knowledge reframe <project-id> <commit> <frame-path> --expect <generation> --json`.
+  This replaces all frame references and keeps candidate revisions and sources.
+  Recheck holds. Matching contents can recur after a revert and prove neither
+  chronology nor approval. External access and authorship remain unchecked.
+  List and reframe reread files for each proposal. Writes replace the ledger.
 - **Resolve a named accepted decision:** If the task or handoff explicitly
   supplies the exact decision commit for the registered project, run
   `sleek project decision <project-id> <commit> <decision-id> --json` directly.
@@ -133,6 +140,7 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   `sleek verify handoff <project-id> <task-id> --spec <pin> <path> <line> --json`. Use the tested SHA,
   never relabel an old run. Only report `passed` or `failed` with a reviewable
   evidence reference. Otherwise use `not_verified`. A matching host report
+  is only a host assertion. Never use exit zero as a test or approval gate. It
   covers one criterion and grants no approval. Show stale or missing evidence
   and any remaining policy requirements to the reviewer.
   Share the handoff JSON with the original check log or evidence where permitted.

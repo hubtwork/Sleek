@@ -21,6 +21,19 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             let view = service.list_knowledge(&store, &Id::parse(project)?, commit)?;
             json!({"project":project,"commit":commit,"authority":"none","ledger":view})
         }
+        [action, project, commit, path, opt, expected]
+            if action == "reframe" && opt == "--expect" =>
+        {
+            let generation = expected.parse().map_err(|_| "expected ledger generation")?;
+            let view = service.reframe_knowledge(
+                &store,
+                &Id::parse(project)?,
+                commit,
+                path,
+                generation,
+            )?;
+            json!({"project":project,"commit":commit,"authority":"none","ledger":view})
+        }
         [action, project, key, opt, expected] if opt == "--expect" => {
             let id = Id::parse(project)?;
             let candidate = Id::parse(key)?;

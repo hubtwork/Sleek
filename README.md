@@ -71,6 +71,7 @@ Use the returned `path` to edit, test, or start an agent session. For a register
 | [Managed workspaces](docs/workspaces.md) | Opens task-specific Git worktrees from registered sources without editing the original checkout. |
 | [Commit-pinned inspection](docs/project-inspection.md) | Reads full files or inclusive line ranges and searches a whole snapshot, literal file or directory. |
 | [Local operation history](docs/observability.md) | Records outcomes of supported Sleek operations locally and shows them in `sleek dashboard`. It is not a conversation log or a record of everything an agent ran. |
+| [Local proposals](crates/sleek-cli/skills/workspace/SKILL.md) | Review unapproved candidates with `sleek knowledge list`. After reviewing a moved project frame, explicitly reclassify the ledger with `sleek knowledge reframe`. |
 
 Sleek does not run the model or bypass native consent. Instructions can guide an agent, but Sleek does not prove the host loaded or followed them. A Git worktree is not a process sandbox, and repository policies do not replace CI or branch protection. Sleek needs no model-provider SDK, API key, or server.
 

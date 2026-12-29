@@ -1,6 +1,8 @@
 //! Rebuild a review view from an explicit snapshot. No candidate carries approval.
 mod ledger;
-use crate::workspace::{Id, ProjectRead, ProjectRegistry, Workspace, WorkspaceGit};
+use crate::workspace::{
+    Id, ProjectRead, ProjectRegistry, SnapshotReadError, Workspace, WorkspaceGit,
+};
 pub use ledger::{Change, Ledger, LedgerStore, LedgerView, Receipt};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -97,6 +99,11 @@ fn required(fields: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+enum Frame {
+    Ready(Vec<Classification>),
+    Hold(&'static str),
+}
+
 impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
     pub fn preview_knowledge(
         &self,
@@ -107,14 +114,48 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
         if input.project != project.as_str() || input.candidates.len() > 32 {
             return Err("expected the selected project and at most 32 candidates".into());
         }
-        let frame = self.read(project, at, &input.frame_path)?;
-        if input.frame_commit != at
-            && self.read(project, &input.frame_commit, &input.frame_path)? != frame
-        {
-            return Err("classification frame changed; review before resubmitting".into());
+        match self.frame(project, at, &input)? {
+            Frame::Ready(rules) => self.classify(project, at, input, &rules),
+            Frame::Hold(reason) => Err(format!(
+                "{reason}: review the classification frame before resubmitting"
+            )),
         }
-        let rules: Vec<Classification> =
-            serde_json::from_str(&frame).map_err(|_| "invalid project classification frame")?;
+    }
+
+    fn frame(&self, project: &Id, at: &str, input: &Submission) -> Result<Frame, String> {
+        let frame = match self.read_snapshot(project, at, &input.frame_path) {
+            Ok(body) => body,
+            Err(SnapshotReadError::DocumentUnavailable(_)) => {
+                return Ok(Frame::Hold("frame_unavailable"))
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if input.frame_commit != at {
+            match self.read_snapshot(project, &input.frame_commit, &input.frame_path) {
+                Ok(original) if original == frame => {}
+                Ok(_) => return Ok(Frame::Hold("frame_review_required")),
+                Err(SnapshotReadError::DocumentUnavailable(_)) => {
+                    return Ok(Frame::Hold("original_frame_unavailable"))
+                }
+                Err(SnapshotReadError::SnapshotUnavailable(_)) => {
+                    return Ok(Frame::Hold("original_snapshot_unavailable"))
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(match serde_json::from_str(&frame) {
+            Ok(rules) => Frame::Ready(rules),
+            Err(_) => Frame::Hold("invalid_frame"),
+        })
+    }
+
+    fn classify(
+        &self,
+        project: &Id,
+        at: &str,
+        input: Submission,
+        rules: &[Classification],
+    ) -> Result<Preview, String> {
         let mut ids = BTreeSet::new();
         let mut view = Preview {
             frame_commit: input.frame_commit,
@@ -137,6 +178,7 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
             if let Some(task) = &c.task {
                 Id::parse(task)?;
             }
+            Id::parse(&c.id)?;
             if !ids.insert(c.id.clone()) {
                 return Err("multiple candidates with the same id; select one revision".into());
             }
@@ -152,13 +194,15 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                 Source::Git { commit, path } => {
                     c.source.check_git_reference()?;
                     required(&[commit, path])?;
-                    match self.read(project, commit, path) {
+                    match self.read_snapshot(project, commit, path) {
+                        Err(SnapshotReadError::Other(e)) => return Err(e),
                         Err(_) => Evidence::Unavailable,
                         Ok(_) if commit == at => Evidence::Matched,
-                        Ok(original) => match self.read(project, at, path) {
+                        Ok(original) => match self.read_snapshot(project, at, path) {
                             Ok(now) if now == original => Evidence::Matched,
                             Ok(_) => Evidence::Changed,
-                            Err(_) => Evidence::Unavailable,
+                            Err(SnapshotReadError::DocumentUnavailable(_)) => Evidence::Unavailable,
+                            Err(e) => return Err(e.into()),
                         },
                     }
                 }

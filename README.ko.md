@@ -71,6 +71,7 @@ sleek workspace open demo fix-typo --json
 | [작업 공간 관리](docs/workspaces.ko.md) | 원본 체크아웃을 건드리지 않고 등록된 저장소에서 작업별 Git 워크트리를 엽니다. |
 | [커밋 기준 조회](docs/project-inspection.ko.md) | 등록된 스냅샷에서 전체 파일이나 지정한 줄 범위를 읽고, 전체 트리나 지정한 파일 또는 디렉터리를 검색합니다. |
 | [로컬 작업 기록](docs/observability.ko.md) | 관측 대상인 Sleek 작업의 결과를 로컬에 기록하고 `sleek dashboard`에서 보여줍니다. 에이전트 대화나 전체 명령 이력을 기록하지는 않습니다. |
+| [로컬 지식 후보](crates/sleek-cli/skills/workspace/SKILL.md) | `sleek knowledge list`로 미승인 후보를 확인합니다. 분류 기준 파일이 이동하면 새 파일을 검토한 뒤 `sleek knowledge reframe`으로 원장 전체를 명시적으로 재분류합니다. |
 
 Sleek은 모델을 직접 실행하거나 에이전트의 승인 절차를 우회하지 않습니다. 지침은 작업을 안내하지만, 에이전트가 실제로 읽고 따랐는지 증명하지는 않습니다. Git 워크트리는 프로세스 샌드박스가 아니며, 저장소 정책은 CI나 브랜치 보호를 대체하지 않습니다. 모델 공급자의 SDK나 API 키, 별도 서버는 필요하지 않습니다.
 

@@ -1119,6 +1119,7 @@ fn handoff_keeps_host_reports_separate_from_approval_and_rechecks_the_task_tip()
     assert_eq!(result["spec"]["commit"], base);
     assert_eq!(result["authority"], "none");
     assert_eq!(result["status"], "reported_pass");
+    assert_eq!(result["independent_verification"], "not_performed");
     assert_eq!(result["host_report"], report);
     let blocked = |input: &serde_json::Value| {
         let out = submit(input);
@@ -2799,6 +2800,9 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     fixture_git(&repo, &["add", "rules.json"]);
     let pin = fixture_commit(&repo, "original");
     let changed = fixture_commit(&repo, "edited");
+    fixture_git(&repo, &["mv", "rules.json", "moved.json"]);
+    fixture_git(&repo, &["commit", "-m", "Move frame"]);
+    let moved = fixture_git(&repo, &["rev-parse", "HEAD"]);
     register_fixture(&fixture, &repo);
     json_success(fixture.run(&["project", "inspect", "demo", "--json"]));
     let submit = |args: &[&str], input: &serde_json::Value| {
@@ -2833,6 +2837,11 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     let list = |at: &str| {
         json_success(fixture.run(&["knowledge", "list", "demo", at, "--json"]))["ledger"].clone()
     };
+    let unavailable = || fixture.run(&["knowledge", "list", "demo", &"f".repeat(40), "--json"]);
+    assert!(!unavailable().status.success());
+    let mut bad_id = input.clone();
+    bad_id["candidates"][0]["id"] = "Bad!".into();
+    assert!(!send(&pin, &bad_id).status.success());
     assert_eq!(list(&pin)["generation"], 0);
     let save = |op: &str, generation: &str, value: &serde_json::Value| {
         submit(&[op, "demo", "a", "--expect", generation], value)
@@ -2872,7 +2881,31 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         ])
     };
     assert!(!delete("1").status.success());
-    json_success(delete("2"));
+    assert!(!unavailable().status.success());
+    let held = list(&moved);
+    assert_eq!(held["review"][0]["classification"], "frame_unavailable");
+    let reframe = |path: &str| {
+        fixture.run(&[
+            "knowledge",
+            "reframe",
+            "demo",
+            &moved,
+            path,
+            "--expect",
+            "2",
+            "--json",
+        ])
+    };
+    assert!(!reframe("missing.json").status.success());
+    assert_eq!(list(&moved), held);
+    json_success(reframe("moved.json"));
+    let restored = list(&moved);
+    assert_eq!(
+        restored["review"][0]["candidate"],
+        held["review"][0]["candidate"]
+    );
+    assert_eq!(restored["by_concept"]["layout"][0], "a");
+    json_success(delete("3"));
     assert_eq!(list(&changed)["review"], serde_json::json!([]));
     input["candidates"][0]["state"] = "withdrawn".into();
     let removed = json_success(send(&pin, &input));
