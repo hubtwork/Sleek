@@ -97,6 +97,7 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   `sleek verify handoff <project-id> <task-id> --spec <pin> <path> <line> --json`. Use the tested SHA,
   never relabel an old run. Only report `passed` or `failed` with a reviewable
   evidence reference. Otherwise use `not_verified`. A matching host report
+  is only a host assertion. Never use exit zero as a test or approval gate. It
   covers one criterion and grants no approval. Show stale or missing evidence
   and any remaining policy requirements to the reviewer.
   Share the handoff JSON with the original check log or evidence where permitted.

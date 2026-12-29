@@ -39,7 +39,7 @@ Usage:
   sleek workspace finish-apply <project-id> <task-id> <path> [<path> ...] --expect-plan <id> --message <text> [--json]
   sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]
   sleek workspace skill
-  sleek verify handoff <project-id> <task-id> --spec <commit> <path> <line> --json  (one host report on stdin)
+  sleek verify handoff <project-id> <task-id> --spec <commit> <path> <line> --json  (compare one host report on stdin, no independent verification or approval)
   sleek verify unchanged <project-id> <task-id> <reference-commit> <task-commit> <path> [--json]
   sleek events [--limit N] [--json]
   sleek stats [--json]

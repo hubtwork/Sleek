@@ -116,6 +116,7 @@ fn handoff(project: &str, task: &str, spec: Option<SpecLine<'_>>) -> Result<(), 
     println!(
         "{}",
         json!({
+            "independent_verification":"not_performed",
             "host_report":report,"task_head":result.head,"status":status,"authority":"none",
             "spec":spec.map(|s| json!({"commit":s.commit,"path":s.path,"line":s.line})),
             "spec_status":result.spec_status,"evidence_authenticity":"unverified"

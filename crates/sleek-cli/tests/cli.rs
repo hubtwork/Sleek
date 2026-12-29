@@ -1119,6 +1119,7 @@ fn handoff_keeps_host_reports_separate_from_approval_and_rechecks_the_task_tip()
     assert_eq!(result["spec"]["commit"], base);
     assert_eq!(result["authority"], "none");
     assert_eq!(result["status"], "reported_pass");
+    assert_eq!(result["independent_verification"], "not_performed");
     assert_eq!(result["host_report"], report);
     let blocked = |input: &serde_json::Value| {
         let out = submit(input);
