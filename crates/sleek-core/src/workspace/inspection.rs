@@ -84,6 +84,7 @@ impl From<SnapshotReadError> for String {
 }
 
 pub trait ProjectRead {
+    fn require_snapshot(&self, project: &Project, commit: &str) -> Result<(), SnapshotReadError>;
     /// Fetch a registered baseline. Never substitute a cached revision when fetching fails.
     fn inspect(&self, project: &Project, mode: InspectionMode) -> Result<Inspected, String>;
     /// Read a regular UTF-8 file from an exact revision reachable from the inspected baseline.
@@ -114,7 +115,14 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
             .map_err(String::from)
     }
 
-    fn read_snapshot(
+    pub(crate) fn require_snapshot(&self, project: &Project, commit: &str) -> Result<(), String> {
+        check_commit(commit)?;
+        self.git
+            .require_snapshot(project, commit)
+            .map_err(String::from)
+    }
+
+    pub(crate) fn read_snapshot(
         &self,
         project: &Id,
         commit: &str,
@@ -219,7 +227,7 @@ impl<R: ProjectRegistry, G: super::WorkspaceGit + ProjectRead> Workspace<R, G> {
     }
 }
 
-pub(super) fn check_commit(commit: &str) -> Result<(), String> {
+pub(crate) fn check_commit(commit: &str) -> Result<(), String> {
     if !matches!(commit.len(), 40 | 64)
         || !commit
             .bytes()
@@ -230,7 +238,7 @@ pub(super) fn check_commit(commit: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn check_path(path: &str) -> Result<(), String> {
+pub(crate) fn check_path(path: &str) -> Result<(), String> {
     if path.is_empty()
         || path.len() > 4096
         || path.chars().any(char::is_control)

@@ -15,6 +15,10 @@ const MAX_ROW_BYTES: usize = 64 * 1024;
 const MAX_PATH_BYTES: usize = 4096 + 65;
 
 impl ProjectRead for GitWorktrees {
+    fn require_snapshot(&self, project: &Project, commit: &str) -> Result<(), SnapshotReadError> {
+        checked_snapshot(&self.home, project, commit).map(|_| ())
+    }
+
     fn inspect(&self, project: &Project, mode: InspectionMode) -> Result<Inspected, String> {
         let root = sandbox(&self.home, true)?.ok_or("missing sandbox directory")?;
         let projects = root.join("projects");

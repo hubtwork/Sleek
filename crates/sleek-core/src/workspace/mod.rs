@@ -4,6 +4,7 @@ mod diagnostic;
 mod finish;
 mod github;
 mod inspection;
+pub(crate) use inspection::{check_commit, check_path};
 mod verification;
 
 pub use close_error::{CloseBlocker, CloseError};
@@ -320,7 +321,7 @@ impl<R: ProjectRegistry, G: WorkspaceGit> Workspace<R, G> {
         })
     }
 
-    fn registered(&self, project: &Id) -> Result<Project, String> {
+    pub(crate) fn registered(&self, project: &Id) -> Result<Project, String> {
         self.projects()?
             .into_iter()
             .find(|registered| registered.id() == project)

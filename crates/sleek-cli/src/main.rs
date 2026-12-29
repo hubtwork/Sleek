@@ -1,6 +1,7 @@
 mod attach;
 mod dashboard;
 mod feedback;
+mod knowledge;
 mod observability;
 mod verify;
 mod workspace;
@@ -39,6 +40,10 @@ Usage:
   sleek workspace finish-apply <project-id> <task-id> <path> [<path> ...] --expect-plan <id> --message <text> [--json]
   sleek workspace close <project-id> <task-id> [--dry-run] [--keep-unshared] [--json]
   sleek workspace skill
+  sleek knowledge preview <project-id> <commit> --json  (candidate snapshot on stdin)
+  sleek knowledge list <project-id> <commit> --json
+  sleek knowledge reframe <project-id> <commit> <frame-path> --expect <generation> --json  (reclassify all local candidates)
+  sleek knowledge <create|update|delete> <project-id> <candidate-id> --expect <generation> --json  (one proposal on stdin except delete)
   sleek verify handoff <project-id> <task-id> --spec <commit> <path> <line> --json  (compare one host report on stdin, no independent verification or approval)
   sleek verify unchanged <project-id> <task-id> <reference-commit> <task-commit> <path> [--json]
   sleek events [--limit N] [--json]
@@ -89,6 +94,7 @@ fn run(args: &[String]) -> Result<(), String> {
             workspace::run(command, rest)?;
         }
         [command, rest @ ..] if command == "feedback" => feedback::run(rest)?,
+        [command, rest @ ..] if command == "knowledge" => knowledge::run(rest)?,
         [command, rest @ ..] if command == "verify" => verify::run(rest)?,
         [command] if command == "setup" => {
             setup_home()?;

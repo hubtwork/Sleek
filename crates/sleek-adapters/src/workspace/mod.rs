@@ -1,7 +1,9 @@
 mod finish;
 mod finish_write;
 mod git;
+mod ledger;
 mod lifecycle;
+pub use ledger::LocalLedger;
 mod read;
 mod registry;
 
