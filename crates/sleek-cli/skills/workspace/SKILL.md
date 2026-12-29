@@ -37,8 +37,23 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   Use a short proposal and a locator, never copy a transcript. For non-Git
   evidence use `{"type":"external","reference":"<locator>","version":"<version>"}`.
   Check all review rows. Only in-frame proposals with identical whole Git
-  files at both pins appear in by_concept. This says nothing about truth,
-  approval or applicability today. External evidence stays unverified.
+  files at both pins appear in by_concept. To follow an explicitly named
+  project decision, use `{"type":"decision","commit":"<pin>","decision":"<id>"}`
+  instead of citing just its current file. This compares both the selected
+  path and its full text. Existing Git citations are never converted automatically.
+  Check compatibility_warning in preview before opting in. Saving even one
+  decision source blocks older clients from reading or changing the entire
+  project ledger. Keep using a compatible CLI. For a deliberate downgrade,
+  use its list output to securely retain each decision row's candidate,
+  frame_commit, frame_path and project ID. With explicit permission delete
+  only those entries, checking the latest generation before each deletion.
+  Verify the remaining rows before switching versions.
+  For a held proposal, find it in ledger.review even if absent
+  from by_concept. Run project decision at its original and inspected pins.
+  If the reference is unresolved, stop and ask. Otherwise compare the two
+  documents before proposing a revised claim and pin. A match does not
+  establish truth, approval or current applicability. External evidence
+  stays unverified.
   On edits replace the ID's revision, mark a retired item `withdrawn` or
   omit a deleted item and preview again. A changed frame needs fresh review.
   Preview saves nothing. Resolve accepted decisions separately.

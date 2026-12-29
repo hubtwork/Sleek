@@ -16,6 +16,14 @@ pub struct Submission {
     candidates: Vec<Candidate>,
 }
 
+impl Submission {
+    pub fn requires_decision_support(&self) -> bool {
+        self.candidates.iter().any(|c| {
+            matches!(c.state, State::Unreviewed) && matches!(c.source, Source::Decision { .. })
+        })
+    }
+}
+
 #[derive(Deserialize, Serialize, PartialEq, Clone)]
 #[serde(deny_unknown_fields)]
 struct Classification {
@@ -50,14 +58,22 @@ enum State {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Source {
     Git { commit: String, path: String },
+    Decision { commit: String, decision: String },
     External { reference: String, version: String },
 }
 
 impl Source {
     fn check_git_reference(&self) -> Result<(), String> {
-        if let Self::Git { commit, path } = self {
-            crate::workspace::check_commit(commit)?;
-            crate::workspace::check_path(path)?;
+        match self {
+            Self::Git { commit, path } => {
+                crate::workspace::check_commit(commit)?;
+                crate::workspace::check_path(path)?;
+            }
+            Self::Decision { commit, decision } => {
+                crate::workspace::check_commit(commit)?;
+                Id::parse(decision)?;
+            }
+            Self::External { .. } => {}
         }
         Ok(())
     }
@@ -87,6 +103,27 @@ enum Evidence {
     Changed,
     Unavailable,
     UnverifiedExternal,
+}
+
+fn compare_source<T: PartialEq>(
+    commit: &str,
+    at: &str,
+    read: impl Fn(&str) -> Result<T, SnapshotReadError>,
+) -> Result<Evidence, String> {
+    let original = match read(commit) {
+        Ok(value) => value,
+        Err(SnapshotReadError::Other(e)) => return Err(e),
+        Err(_) => return Ok(Evidence::Unavailable),
+    };
+    if commit == at {
+        return Ok(Evidence::Matched);
+    }
+    match read(at) {
+        Ok(now) if now == original => Ok(Evidence::Matched),
+        Ok(_) => Ok(Evidence::Changed),
+        Err(SnapshotReadError::DocumentUnavailable(_)) => Ok(Evidence::Unavailable),
+        Err(e) => Err(e.into()),
+    }
 }
 
 fn required(fields: &[&str]) -> Result<(), String> {
@@ -204,17 +241,15 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                 Source::Git { commit, path } => {
                     c.source.check_git_reference()?;
                     required(&[commit, path])?;
-                    match self.read_snapshot(project, commit, path) {
-                        Err(SnapshotReadError::Other(e)) => return Err(e),
-                        Err(_) => Evidence::Unavailable,
-                        Ok(_) if commit == at => Evidence::Matched,
-                        Ok(original) => match self.read_snapshot(project, at, path) {
-                            Ok(now) if now == original => Evidence::Matched,
-                            Ok(_) => Evidence::Changed,
-                            Err(SnapshotReadError::DocumentUnavailable(_)) => Evidence::Unavailable,
-                            Err(e) => return Err(e.into()),
-                        },
-                    }
+                    compare_source(commit, at, |pin| self.read_snapshot(project, pin, path))?
+                }
+                Source::Decision { commit, decision } => {
+                    let key = Id::parse(decision)?;
+                    crate::workspace::check_commit(commit)?;
+                    compare_source(commit, at, |pin| {
+                        self.accepted_decision(project, pin, &key)
+                            .map(|doc| (doc.path, doc.text))
+                    })?
                 }
             };
             let classified = rules.contains(&c.class);
