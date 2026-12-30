@@ -2897,6 +2897,14 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("--expect-frame"));
     assert_eq!(fs::read(&ledger).unwrap(), original);
+    let mut external = invalid.clone();
+    external["candidates"][0]["source"] =
+        serde_json::json!({"type":"external","reference":"review-note","version":"2"});
+    let rejected = guarded(&pin, &external);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("separate proposal"));
+    assert_eq!(fs::read(&ledger).unwrap(), original);
+    assert_eq!(list(&pin), saved);
     let changes = [
         (&pin, "locla"),
         (&removed_class, "locla"),

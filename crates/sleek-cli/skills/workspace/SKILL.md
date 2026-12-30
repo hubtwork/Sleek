@@ -104,7 +104,8 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   differs between its pin and frame_commit or cannot be read at either,
   update preserves the previous revision. Check the pin and path and review
   both versions. To retain unavailable evidence for review, request a separate
-  proposal with a new ID. It stays outside by_concept.
+  proposal with a new ID. It stays outside by_concept. Also use a separate
+  proposal for external evidence instead of replacing a Git citation.
   Use a class accepted by the supplied frame when changing classification
   or moving to changed frame contents. Keep an unknown class under a new
   ID. An existing unclassified proposal can still be edited with the same
