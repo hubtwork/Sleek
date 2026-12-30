@@ -2869,6 +2869,16 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         .0
         .join("test-home/.sleek/sandbox/knowledge-demo.json");
     let original = fs::read(&ledger).unwrap();
+    let stamp = &saved["review"][0]["last_change"];
+    assert_eq!(stamp["action"], "create");
+    assert_eq!(stamp["generation"], 1);
+    assert_eq!(list(&changed)["review"][0]["last_change"], *stamp);
+    let mut corrupt: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    corrupt[1]["last_change"]["a"]["generation"] = 999.into();
+    fs::write(&ledger, corrupt.to_string()).unwrap();
+    assert!(!save("update", "1", &invalid).status.success());
+    assert_eq!(fs::read_to_string(&ledger).unwrap(), corrupt.to_string());
+    fs::write(&ledger, &original).unwrap();
     let guarded = |frame: &str, value: &serde_json::Value| {
         submit(
             &[
@@ -2962,6 +2972,21 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
         held["review"][0]["candidate"]
     );
     assert_eq!(restored["by_concept"]["layout"][0], "a");
+    assert_eq!(restored["review"][0]["last_change"]["action"], "reframe");
+    let original = fs::read(&ledger).unwrap();
+    let mut pair: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    let state = &mut pair[1];
+    state["entries"]["b"] = state["entries"]["a"].clone();
+    state["entries"]["b"]["candidates"][0]["id"] = "b".into();
+    state["last_change"]["b"] = state["last_change"]["a"].clone();
+    fs::write(&ledger, pair.to_string()).unwrap();
+    assert_eq!(list(&moved)["review"].as_array().unwrap().len(), 2);
+    let time = &mut pair[1]["last_change"]["b"]["observed_unix_ms"];
+    *time = (time.as_u64().unwrap() + 999).into();
+    fs::write(&ledger, pair.to_string()).unwrap();
+    assert!(!delete("3").status.success());
+    assert_eq!(fs::read_to_string(&ledger).unwrap(), pair.to_string());
+    fs::write(&ledger, original).unwrap();
     json_success(delete("3"));
     assert_eq!(list(&changed)["review"], serde_json::json!([]));
     input["candidates"][0]["source"] =
