@@ -264,6 +264,11 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                     .next()
                     .ok_or("expected a candidate")?;
                 match (exists, &review.evidence) {
+                    (true, Evidence::UnverifiedExternal)
+                        if matches!(previous.map(|c| &c.source), Some(Source::Git { .. })) =>
+                    {
+                        return Err("keep the Git citation or create a separate proposal for unverified external evidence".into());
+                    }
                     (true, Evidence::Changed) => {
                         return Err(
                             "source changed at the supplied frame commit; review before updating"
