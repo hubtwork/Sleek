@@ -69,6 +69,19 @@ project needs no worktree. Listing and previewing workspaces never opens one.
 - **Maintain local proposals only on explicit request:** After inspection use
   `sleek knowledge list <project-id> <commit> --json` to rebuild the review
   view at that pin. Read ledger.generation (initially 0) and review all holds.
+  Before writing, check all clients sharing this ledger can read last_change.
+  The last_change map marks the new format. Removing the entire map is
+  indistinguishable from a legacy ledger and loses the change metadata.
+  The first real mutation upgrades that project, including an empty ledger
+  after deletion. Older clients then reject it. For rollback, stop writers
+  and use a compatible client until a verified offline conversion of the
+  latest ledger can preserve ownership, generation and entries. Never restore
+  a stale backup over newer proposals or delete candidates to downgrade.
+  Each active review row shows last_change or null for unknown legacy history.
+  Report its action, ledger generation, local observed_unix_ms and changed
+  field names separately from evidence at the query pin. Revision alone does
+  not imply the claim changed. An identical reframe leaves generation intact.
+  Deletion clears that item's metadata. No prior values or approval are saved.
   Use the user-selected frame path shared by the project. Preview one
   unreviewed item with frame_commit set to the inspected pin. Writes check
   evidence at frame_commit. A copied review row can therefore save as

@@ -2,10 +2,163 @@ use super::*;
 use crate::workspace::Project;
 
 #[derive(Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "Stored")]
 pub struct Ledger {
     generation: u64,
     entries: BTreeMap<String, Submission>,
+    last_change: Changes,
+}
+
+type Changes = BTreeMap<String, Option<Stamp>>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stored {
+    generation: u64,
+    #[serde(deserialize_with = "unique_map")]
+    entries: BTreeMap<String, Submission>,
+    #[serde(default, deserialize_with = "read_changes")]
+    last_change: Option<Changes>,
+}
+
+fn unique_map<'de, D: serde::Deserializer<'de>, V: Deserialize<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, V>, D::Error> {
+    struct Map<V>(std::marker::PhantomData<V>);
+    impl<'de, V: Deserialize<'de>> serde::de::Visitor<'de> for Map<V> {
+        type Value = BTreeMap<String, V>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("unique candidate keys")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut input: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut values = BTreeMap::new();
+            while let Some((k, v)) = input.next_entry()? {
+                if values.insert(k, v).is_some() {
+                    return Err(serde::de::Error::custom("duplicate candidate key"));
+                }
+            }
+            Ok(values)
+        }
+    }
+    d.deserialize_map(Map(std::marker::PhantomData))
+}
+
+// Only an absent map denotes a legacy file. Explicit null is not a migration request.
+fn read_changes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Changes>, D::Error> {
+    unique_map(d).map(Some)
+}
+
+impl TryFrom<Stored> for Ledger {
+    type Error = &'static str;
+    fn try_from(saved: Stored) -> Result<Self, Self::Error> {
+        let Stored {
+            generation,
+            entries,
+            last_change,
+        } = saved;
+        if generation < entries.len() as u64 || entries.iter().any(|(key,entry)| {
+            !matches!(entry.candidates.as_slice(), [c] if c.id == *key && matches!(c.state, State::Unreviewed))
+        }) {
+            return Err("invalid candidate entries");
+        }
+        let last_change =
+            last_change.unwrap_or_else(|| entries.keys().map(|k| (k.clone(), None)).collect());
+        let mut generations = BTreeMap::new();
+        if !entries.keys().eq(last_change.keys())
+            || last_change.values().flatten().any(|s| {
+                let reframe_time =
+                    matches!(s.action, Action::Reframe).then_some(s.observed_unix_ms);
+                !s.valid(generation)
+                    || generations
+                        .insert(s.generation, reframe_time)
+                        .is_some_and(|prior| prior.is_none() || prior != reframe_time)
+            })
+        {
+            return Err("invalid candidate metadata");
+        }
+        Ok(Self {
+            generation,
+            entries,
+            last_change,
+        })
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+enum Field {
+    Revision,
+    Concept,
+    Target,
+    Class,
+    Claim,
+    Task,
+    Source,
+    FrameCommit,
+    FramePath,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Action {
+    Create,
+    Update,
+    Reframe,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stamp {
+    generation: u64,
+    observed_unix_ms: std::num::NonZeroU64,
+    action: Action,
+    fields: Vec<Field>,
+}
+
+impl Stamp {
+    fn valid(&self, generation: u64) -> bool {
+        use Field::*;
+        let fields = &self.fields;
+        (1..=generation).contains(&self.generation)
+            && fields.iter().collect::<BTreeSet<_>>().len() == fields.len()
+            && match self.action {
+                Action::Create => fields.is_empty(),
+                Action::Update => {
+                    self.generation > 1
+                        && fields.contains(&Revision)
+                        && !fields.contains(&FramePath)
+                }
+                Action::Reframe => {
+                    self.generation > 1
+                        && !fields.is_empty()
+                        && fields.iter().all(|f| matches!(f, FramePath | FrameCommit))
+                }
+            }
+    }
+}
+
+fn observed() -> Result<std::num::NonZeroU64, String> {
+    let ms: u64 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis()
+        .try_into()
+        .map_err(|_| "clock overflow")?;
+    std::num::NonZeroU64::new(ms).ok_or_else(|| "invalid clock".into())
+}
+
+fn frame_fields(old: &Submission, pin: &str, path: &str) -> Vec<Field> {
+    let mut fields = vec![];
+    if old.frame_commit != pin {
+        fields.push(Field::FrameCommit);
+    }
+    if old.frame_path != path {
+        fields.push(Field::FramePath);
+    }
+    fields
 }
 
 impl Ledger {
@@ -41,6 +194,7 @@ pub struct LedgerView {
 
 #[derive(Serialize)]
 struct Entry {
+    last_change: Option<Stamp>,
     frame_commit: String,
     frame_path: String,
     #[serde(flatten)]
@@ -67,9 +221,13 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
             (Change::Update(_) | Change::Delete, false) => return Err("missing candidate".into()),
             _ => {}
         }
+        ledger.generation = expected
+            .checked_add(1)
+            .ok_or("ledger generation exhausted")?;
         let review = match change {
             Change::Delete => {
                 ledger.entries.remove(key.as_str());
+                ledger.last_change.remove(key.as_str());
                 None
             }
             Change::Create(input) | Change::Update(input) => {
@@ -128,17 +286,45 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                         );
                     }
                 }
+                let (action, fields) = match (saved, previous) {
+                    (None, None) => (Action::Create, vec![]),
+                    (Some(old), Some(c)) => {
+                        let mut fields = frame_fields(old, &input.frame_commit, &input.frame_path);
+                        fields.push(Field::Revision);
+                        for (changed, field) in [
+                            (c.concept != candidate.concept, Field::Concept),
+                            (c.target != candidate.target, Field::Target),
+                            (c.class != candidate.class, Field::Class),
+                            (c.claim != candidate.claim, Field::Claim),
+                            (c.task != candidate.task, Field::Task),
+                            (c.source != candidate.source, Field::Source),
+                        ] {
+                            if changed {
+                                fields.push(field);
+                            }
+                        }
+                        (Action::Update, fields)
+                    }
+                    _ => return Err("invalid saved candidate".into()),
+                };
+                let stamp = Stamp {
+                    generation: ledger.generation,
+                    observed_unix_ms: observed()?,
+                    action,
+                    fields,
+                };
+                ledger
+                    .last_change
+                    .insert(key.as_str().into(), Some(stamp.clone()));
                 ledger.entries.insert(key.as_str().into(), input);
                 Some(Entry {
+                    last_change: Some(stamp),
                     frame_commit: preview.frame_commit,
                     frame_path: preview.frame_path,
                     review,
                 })
             }
         };
-        ledger.generation = expected
-            .checked_add(1)
-            .ok_or("ledger generation exhausted")?;
         store.replace(&project, expected, &ledger)?;
         Ok(Receipt {
             generation: ledger.generation,
@@ -174,13 +360,32 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
         if ledger.entries.is_empty() {
             return Err("no candidates to reclassify".into());
         }
-        for entry in ledger.entries.values_mut() {
-            entry.frame_commit = at.to_owned();
-            entry.frame_path = path.to_owned();
+        let changed = ledger
+            .entries
+            .values()
+            .any(|entry| entry.frame_commit != at || entry.frame_path != path);
+        if changed {
+            ledger.generation = expected
+                .checked_add(1)
+                .ok_or("ledger generation exhausted")?;
+            let now = observed()?;
+            for (key, entry) in &mut ledger.entries {
+                let fields = frame_fields(entry, at, path);
+                if !fields.is_empty() {
+                    ledger.last_change.insert(
+                        key.clone(),
+                        Some(Stamp {
+                            generation: ledger.generation,
+                            observed_unix_ms: now,
+                            action: Action::Reframe,
+                            fields,
+                        }),
+                    );
+                }
+                entry.frame_commit = at.to_owned();
+                entry.frame_path = path.to_owned();
+            }
         }
-        ledger.generation = expected
-            .checked_add(1)
-            .ok_or("ledger generation exhausted")?;
         let view = self.ledger_view(id, at, &ledger)?;
         if let Some(held) = view
             .review
@@ -189,7 +394,9 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
         {
             return Err(format!("cannot reclassify: {}", held.review.classification));
         }
-        store.replace(&project, expected, &ledger)?;
+        if changed {
+            store.replace(&project, expected, &ledger)?;
+        }
         Ok(view)
     }
 
@@ -229,6 +436,7 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                 },
             };
             view.review.push(Entry {
+                last_change: ledger.last_change[key].clone(),
                 frame_path: input.frame_path.clone(),
                 frame_commit: input.frame_commit.clone(),
                 review,
