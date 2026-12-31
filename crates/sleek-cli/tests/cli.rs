@@ -2989,6 +2989,15 @@ fn knowledge_preview_rebuilds_unreviewed_membership_at_the_selected_pin() {
     state["last_change"]["b"] = state["last_change"]["a"].clone();
     fs::write(&ledger, pair.to_string()).unwrap();
     assert_eq!(list(&moved)["review"].as_array().unwrap().len(), 2);
+    let mut different_pin = pair.clone();
+    different_pin[1]["entries"]["b"]["frame_commit"] = changed.clone().into();
+    fs::write(&ledger, different_pin.to_string()).unwrap();
+    let mixed = list(&moved);
+    assert_eq!(mixed["by_concept"]["layout"], serde_json::json!(["a"]));
+    assert_eq!(
+        mixed["review"][1]["classification"],
+        "original_frame_unavailable"
+    );
     let time = &mut pair[1]["last_change"]["b"]["observed_unix_ms"];
     *time = (time.as_u64().unwrap() + 999).into();
     fs::write(&ledger, pair.to_string()).unwrap();

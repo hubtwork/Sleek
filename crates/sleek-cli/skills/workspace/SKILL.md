@@ -123,7 +123,8 @@ project needs no worktree. Listing and previewing workspaces never opens one.
   This replaces all frame references and keeps candidate revisions and sources.
   Recheck holds. Matching contents can recur after a revert and prove neither
   chronology nor approval. External access and authorship remain unchecked.
-  List and reframe reread files for each proposal. Writes replace the ledger.
+  List and reframe check each eligible source separately and can reuse the
+  same frame check within a single call. Writes replace the ledger.
 - **Resolve a named accepted decision:** If the task or handoff explicitly
   supplies the exact decision commit for the registered project, run
   `sleek project decision <project-id> <commit> <decision-id> --json` directly.
