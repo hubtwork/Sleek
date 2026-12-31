@@ -411,6 +411,8 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
             by_concept: BTreeMap::new(),
             review: vec![],
         };
+        // Keep at most one parsed frame per view. Evidence is still checked per candidate.
+        let mut previous = None;
         for (key, input) in &ledger.entries {
             let [candidate] = input.candidates.as_slice() else {
                 return Err("invalid saved candidate".into());
@@ -421,14 +423,19 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
             {
                 return Err("invalid saved candidate scope".into());
             }
-            let review = match self.frame(id, at, input)? {
+            let reference = (&input.frame_commit, &input.frame_path);
+            let frame = match previous {
+                Some((prior, frame)) if prior == reference => frame,
+                _ => self.frame(id, at, input)?,
+            };
+            let review = match &frame {
                 Frame::Ready(_) if candidate.source.check_git_reference().is_err() => Review {
                     candidate: candidate.clone(),
                     classification: "invalid_source",
                     evidence: Evidence::NotChecked,
                 },
                 Frame::Ready(rules) => {
-                    let mut preview = self.classify(id, at, input.clone(), &rules)?;
+                    let mut preview = self.classify(id, at, input.clone(), rules)?;
                     for (concept, ids) in preview.by_concept {
                         view.by_concept.entry(concept).or_default().extend(ids);
                     }
@@ -440,6 +447,7 @@ impl<R: ProjectRegistry, G: WorkspaceGit + ProjectRead> Workspace<R, G> {
                     evidence: Evidence::NotChecked,
                 },
             };
+            previous = Some((reference, frame));
             view.review.push(Entry {
                 last_change: ledger.last_change[key].clone(),
                 frame_path: input.frame_path.clone(),
